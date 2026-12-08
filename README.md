@@ -9,3 +9,7 @@ Source for PRISM, the video and design editor by DATUM.
 - `.github/workflows/prism-*.yml` - build and gate workflows.
 
 This repository is a filtered history of the PRISM paths from the shared aethon-desktop repository, so git log here is PRISM's own history. Vendored node_modules is not in this history.
+
+---
+
+**DATUM site:** https://datumhq.pages.dev/ — products, release downloads and install links: https://datumhq.pages.dev/install/
