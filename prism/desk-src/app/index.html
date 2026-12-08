@@ -4958,7 +4958,11 @@ const net=()=>{$("abNet").textContent=T(navigator.onLine?"abOnline":"abOfflineYo
 const abBuild=()=>{const b=$("abBuild");if(!b)return;const n=window.PRISM_NATIVE;
   if(!n){b.textContent="";b.style.display="none";return;}
   b.style.display="";
-  b.textContent=(n.platform==="android"?"PRISM for Android ":"PRISM ")+n.version;
+  /* v266: the web build the shell is carrying, next to the shell's own version. The payload parity gate
+     compares the payload's web build against the site's, and a person looking at the app should be able
+     to read the same number without opening a browser. No new dictionary key: a build id is not prose. */
+  const wb=(document.querySelector('meta[name="build"]')||{}).content||"";
+  b.textContent=(n.platform==="android"?"PRISM for Android ":"PRISM ")+n.version+(wb?" \u00b7 "+wb:"");
   if(window.PrismNative&&PrismNative.checkUpdate){
     const a=document.createElement("a");a.href="#";a.textContent=" · "+T("abCheckForUpdates");
     a.style.color="var(--acc2)";a.style.textDecoration="underline";
