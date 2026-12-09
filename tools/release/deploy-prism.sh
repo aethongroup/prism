@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+# THIS REPO IS NOT THE DEPLOY TREE. Refuse, loudly, rather than ship a rollback.
+#
+# On 2026-12-09 this repo was four builds behind live (sw.js v267 against v271 on prism-axd.pages.dev)
+# and nothing in the tree said so: check-cache-version caught the deploy, but only because it compares
+# the build to live rather than to a constant. A stale mirror that still looks deployable is a trap for
+# whoever edits it next. The tree that ships is prism/desk-src/app in aethongroup/aethon-desktop.
+if [ "${PRISM_ALLOW_MIRROR_DEPLOY:-}" != "1" ]; then
+  echo "REFUSED: this is the split mirror, not the tree that deploys PRISM's web app." >&2
+  echo "  the tree that ships is prism/desk-src/app in aethongroup/aethon-desktop." >&2
+  echo "  this mirror can be behind live, so a deploy from here is a rollback." >&2
+  echo "  (override with PRISM_ALLOW_MIRROR_DEPLOY=1 only if the mirror has been synced forward first)" >&2
+  exit 1
+fi
 # Deploy PRISM's web build and publish the file the download router reads, in one command.
 #
 # Why this exists: prism/web answered 404 for a whole release cycle because publishing
