@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=no&dt=t&q=Stickers
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ny&dt=t&q=Stickers
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pa&dt=t&q=Stickers
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pl&dt=t&q=Stickers
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ps&dt=t&q=Stickers

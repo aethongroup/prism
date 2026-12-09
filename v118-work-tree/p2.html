@@ -1,0 +1,102 @@
+<body>
+<script src="aethon-splash.js"></script>
+<script src="aethon-auth.js?v=5" defer></script>
+<script>window.AethonSplash&&AethonSplash.play({icon:"icon-512.png",bg:(localStorage.getItem("prism-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"))==="light"?"#f6eef2":"#07040a",glow:"rgba(255,45,149,.6)"});</script>
+
+<div id="app">
+  <header id="topbar">
+    <div>
+      <div class="logo">PRISM</div>
+      <div class="sub">by AETHON</div>
+    </div>
+    <div class="sp"></div>
+    <button id="btnUndo" title="Undo">↶</button>
+    <button id="btnRedo" title="Redo">↷</button>
+    <button id="btnProjects" data-i="projects">Projects</button>
+    <button id="btnTheme" title="Light / dark mode" aria-label="Light / dark mode">◐</button>
+    <button id="btnAbout" title="About &amp; shortcuts" aria-label="About and shortcuts">ⓘ</button>
+    <select id="lsel" title="Language" aria-label="Language"></select>
+    <button id="btnExport" class="accent" data-i="export">Export</button>
+  </header>
+
+  <div id="stage">
+    <canvas id="preview" width="1280" height="720"></canvas>
+    <div id="stageHint" data-i="dragHint">Drag on preview to move the selected layer</div>
+  </div>
+
+  <div id="transport">
+    <button id="btnPlay">▶</button>
+    <button id="btnSplit" data-i="split">Split</button>
+    <button id="btnDup" data-i="dup">Copy</button>
+    <button id="btnDel" class="danger" data-i="del">Delete</button>
+    <button id="btnMark" title="Marker">◆</button>
+    <button id="btnLoop" title="Loop">🔁</button>
+    <span class="time" id="timeLabel">0:00.0 / 0:00.0</span>
+  </div>
+
+  <div id="panel">
+    <div id="tabs"></div>
+    <div id="tabBody"></div>
+  </div>
+
+  <div id="timeline">
+    <div id="tlHead">
+      <button id="zoomOut">−</button>
+      <button id="zoomIn">+</button>
+      <button id="btnWave" title="Waveform zoom">〜</button>
+      <button id="btnFit" title="Fit timeline">⤢</button>
+      <button id="btnMSel" title="Multi-select">☑</button>
+      <button id="addTrack" data-i="addTrack">+ Track</button>
+      <button id="addText" class="teal" data-i="addText">T Text</button>
+      <button id="addShape" title="Sticker">✦</button>
+      <button id="addDesign" title="Design">✏</button>
+      <button id="addCaptions" title="Captions">CC</button>
+      <button id="btnVO" title="Voiceover">🎙</button>
+      <button id="btnMusic" title="Music">♫</button>
+      <button id="btnSfx" title="Sound effects">💥</button>
+      <span class="tt" id="tlInfo"></span>
+    </div>
+    <div id="tlScroll">
+      <div id="tlInner">
+        <div id="ruler"></div>
+        <div id="tlTracks"></div>
+        <div id="playhead"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileIn" accept="video/*,image/*" multiple class="hidden">
+
+<div id="xmodal">
+  <div id="xbox">
+    <div style="font-size:17px;font-weight:800;letter-spacing:.1em">PRISM</div>
+    <div id="xstage" data-i="preparing">Preparing…</div>
+    <div id="xbar"><div id="xbarFill"></div></div>
+    <div id="xpct" style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums">0%</div>
+    <div id="xrun">
+      <button id="btnXCancel" class="danger" data-i="cancel">Cancel</button>
+    </div>
+    <div id="xdone"></div>
+  </div>
+</div>
+
+<div id="pmod">
+  <div id="pmbox">
+    <h3 data-i="projects">Projects</h3>
+    <div class="muted" data-i="projectsHint">Saved on this device. Tap a project to open it.</div>
+    <input type="text" id="pmSearch" placeholder="Search" style="margin:8px 0">
+    <div id="pmlist"></div>
+    <div class="chips" style="margin-top:10px">
+      <button id="btnPmNew" class="on" data-i="newProject">+ New project</button>
+      <button id="btnPmClose" data-i="close2">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="about" role="dialog" aria-modal="true" aria-labelledby="abT"><div class="box"><div class="big" aria-hidden="true"></div><h2 id="abT">PRISM</h2><p><span class="ab-t">Video &amp; Design Studio</span> · <span class="ab-t">A Product of AETHON Technology Group</span></p>
+<table><tr><td><kbd>Space</kbd></td><td><span class="ab-t">Play / Pause</span></td></tr><tr><td><kbd>S</kbd></td><td><span class="ab-t">Split</span></td></tr><tr><td><kbd>Del</kbd></td><td><span class="ab-t">Delete clip</span></td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td><span class="ab-t">Undo / Redo</span></td></tr><tr><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd></td><td><span class="ab-t">Nudge clip (Shift 1 s, Ctrl shorten / lengthen)</span></td></tr><tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td><span class="ab-t">Move clip to another track</span></td></tr><tr><td><kbd>Alt</kbd>+<kbd>[</kbd> <kbd>]</kbd></td><td><span class="ab-t">Trim the start (Shift 1 s)</span></td></tr><tr><td><kbd>M</kbd></td><td><span class="ab-t">Marker</span></td></tr><tr><td><kbd>L</kbd></td><td><span class="ab-t">Loop</span></td></tr><tr><td><kbd>?</kbd></td><td><span class="ab-t">This panel</span></td></tr></table>
+<div id="abNet" style="font-size:12px;color:var(--dim);margin-bottom:10px"></div><button id="btnInstall" class="accent" style="display:none"><span class="ab-t">Install app</span></button> <button id="btnAbClose"><span class="ab-t">Close</span></button></div></div>
+<script>

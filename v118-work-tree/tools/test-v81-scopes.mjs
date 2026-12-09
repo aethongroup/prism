@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root=path.resolve(new URL('..',import.meta.url).pathname);
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const deployed=fs.readFileSync(path.join(root,'public/index.html'),'utf8');
+const sw=fs.readFileSync(path.join(root,'public/sw.js'),'utf8');
+assert.equal(html,deployed,'deployed HTML matches source');
+for(const id of ['btnScopes','scopeDock','scopeHist','scopeWave','scopeVector']) assert.ok(html.includes(`id="${id}"`),`${id} exists`);
+for(const token of ['function updateColorScopes','function initColorScopes','RGB HISTOGRAM','LUMA WAVEFORM','VECTORSCOPE','Date.now()-_scopeLast<180']) assert.ok(html.includes(token),`${token} exists`);
+assert(Number(sw.match(/prism-static-v(\d+)/)?.[1]||0)>=95,'service worker cache namespace must be current');
+assert.match(html,/updateColorScopes\(\);\s*if\(S\.grid\)/,'scope refresh is connected to preview');
+console.log('PRISM V81 scopes checks passed: 13 assertions');

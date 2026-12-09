@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const deployed=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const sw=fs.readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');
+assert.equal(html,deployed,'deployed HTML must match root');
+assert.match(html,/function webglLutFrame\(/,'WebGL2 LUT renderer exists');
+assert.match(html,/getContext\("webgl2"/,'WebGL2 context requested');
+assert.match(html,/sampler3D lutTex/,'3D LUT texture sampled in shader');
+assert.match(html,/texImage3D\(gl\.TEXTURE_3D/,'3D LUT texture uploaded');
+assert.match(html,/renderer:"canvas-fallback"/,'Canvas fallback retained');
+assert.match(html,/renderer:"webgl2"/,'WebGL2 result cached');
+assert.match(html,/drawImage\(src,sx,sy,sw,sh,0,0,w,h\)/,'source crop respected before GPU upload');
+assert.match(sw,/prism-static-v118/,'cache namespace advanced');
+console.log('PRISM V82 WebGL2 tests passed: 9 checks');

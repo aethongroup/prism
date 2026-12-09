@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const root=new URL('../',import.meta.url).pathname;
+const html=fs.readFileSync(root+'index.html','utf8');
+const pub=fs.readFileSync(root+'public/index.html','utf8');
+const sw=fs.readFileSync(root+'public/sw.js','utf8');
+assert.equal(html,pub,'root and deployed HTML must match');
+for(const text of ['Copy FX to Selected','A/B · Bypass All','effectToggles','S._fxBypassAll','fx.enabled','clip.audioFx=JSON.parse(JSON.stringify(af))'])assert.ok(html.includes(text),`V92 feature exists: ${text}`);
+for(const key of ['eq','compressor','limiter','reverb','delay','noiseGate','stereoWidth'])assert.ok(html.includes(`active("${key}")`),`${key} bypass is respected in live FX graph`);
+assert.match(sw,/prism-static-v118/,'cache namespace bumped');
+const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(x=>x.trim());
+for(const source of scripts)new vm.Script(source);
+console.log(`PRISM V92: ${scripts.length} inline scripts parsed; bypass controls, A/B, selected-clip copy and cache checks passed.`);

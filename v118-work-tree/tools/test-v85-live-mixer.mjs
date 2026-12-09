@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const root=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const deployed=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const sw=fs.readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');
+assert.equal(root,deployed,'root and deployed HTML must match');
+assert.match(root,/function liveMixerGain\(c,tr,t\)/,'shared live mixer gain exists');
+assert.match(root,/clipVol\(c,t\)\*track\*master/,'clip, track and master gains multiply');
+assert.match(root,/if\(!c\|\|!trackAudioEnabled\(tr\)\)return 0/,'muted and hidden tracks are silent');
+assert.equal((root.match(/m\.el\.volume=liveMixerGain\(c,tr,S\.t\);/g)||[]).length,3,'all three live playback volume assignments use shared mixer');
+assert.doesNotMatch(root,/m\.el\.volume=clipVol\(c,S\.t\)/,'no old live volume assignment remains');
+assert.match(sw,/prism-static-v118/,'service worker cache bumped');
+console.log('PRISM V85 live mixer tests: 7 PASS');

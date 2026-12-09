@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const root=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const deployed=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const sw=fs.readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');
+assert.equal(root,deployed,'root and deployed HTML must match');
+assert.match(root,/id="masterVol" type="range" min="0" max="2"/,'master volume control exists');
+assert.match(root,/tv\.min="0";tv\.max="2"/,'per-track volume control exists');
+assert.match(root,/masterVolume:S\.masterVolume\?\?1/,'master volume persisted');
+assert.match(root,/masterVolume=clamp\(Number\(d\.masterVolume\?\?1\),0,2\)/,'master volume restored with legacy default');
+assert.match(root,/volume:clamp\(Number\(tr\.volume\?\?1\),0,2\)/,'track volume restored with legacy default');
+assert.match(root,/const master=octx\.createGain\(\);master\.gain\.value=clamp\(Number\(S\.masterVolume\?\?1\),0,2\)/,'master gain applied to offline mixer');
+assert.match(root,/const g=octx\.createGain\(\);const vol=Math\.min\(c\.volume,2\)/,'clip gain remains independent from track gain');
+assert.match(root,/gain\.gain\.value=clamp\(Number\(tr\.volume\?\?1\),0,2\)/,'track gain applied at dedicated track bus');
+assert.match(root,/processed\.connect\(dry\);dry\.connect\(g\);[\s\S]*?g\.connect\(clipPan\);clipPan\.connect\(trackBus\.gain\)/,'audio routes through dry control and master bus');
+assert.match(sw,/prism-static-v118/,'service worker cache bumped');
+console.log('PRISM V84 mixer regression: 10 PASS');

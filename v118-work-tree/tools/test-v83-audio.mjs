@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const html=fs.readFileSync('index.html','utf8');
+const deployed=fs.readFileSync('public/index.html','utf8');
+assert.equal(deployed,html,'deployed HTML must match root HTML');
+for(const token of ['EQ · Low (dB)','EQ · Mid (dB)','EQ · High (dB)','"lowshelf",120','"peaking",1000','"highshelf",8000']) assert.ok(html.includes(token),`missing ${token}`);
+assert.match(html,/createDynamicsCompressor\(\);automate\(comp\.threshold,\"compThreshold\"/);
+assert.match(html,/createDynamicsCompressor\(\);automate\(lim\.threshold,\"limiterThreshold\"/);
+assert.match(html,/c\.audioFx\|\|\(c\.audioFx=\{eqLow:0,eqMid:0,eqHigh:0,compressor:false,limiter:false/);
+assert.ok(fs.readFileSync('public/sw.js','utf8').match(/prism-static-v118/));
+console.log('PRISM V83 audio processing checks passed: 8 assertions.');

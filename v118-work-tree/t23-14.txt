@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=si&dt=t&q=Temperature%0A%40%401%40%40%0ATint
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sk&dt=t&q=Temperature%0A%40%401%40%40%0ATint
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sl&dt=t&q=Temperature%0A%40%401%40%40%0ATint
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sm&dt=t&q=Temperature%0A%40%401%40%40%0ATint
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sn&dt=t&q=Temperature%0A%40%401%40%40%0ATint

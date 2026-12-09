@@ -1,0 +1,15 @@
+const out={};
+const sh=baseClip("shape");sh.name="T";sh.start=0;sh.dur=4;
+const cv=document.createElement("canvas");cv.width=S.W;cv.height=S.H;const x=cv.getContext("2d");
+const probe=(t)=>{x.clearRect(0,0,S.W,S.H);drawClip(x,sh,t,S.W,S.H);return x.getImageData(0,0,S.W,S.H).data.reduce((a,v)=>a+v,0);};
+sh.motion="bounceIn";
+out.bounceWorks=probe(0.05)!==probe(1.5);
+sh.motion="shake";
+out.shakeWorks=probe(0.31)!==probe(0.375);
+sh.motion="pulse";
+out.pulseWorks=probe(0.4)!==probe(0.9);
+sh.motion="float";
+out.floatWorks=probe(0.2)!==probe(1.0);
+sh.motion="wobble";
+out.wobbleWorks=probe(0.2)!==probe(0.5);
+return out;

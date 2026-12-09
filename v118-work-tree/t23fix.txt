@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Tint
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=mg&dt=t&q=Temperature
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=mg&dt=t&q=Tint
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=la&dt=t&q=Temperature
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=la&dt=t&q=Tint

@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tr&dt=t&q=Iris%0A%40%401%40%40%0ABlur%0A%40%402%40%40%0AGlitch%0A%40%403%40%40%0AFlip
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=uk&dt=t&q=Iris%0A%40%401%40%40%0ABlur%0A%40%402%40%40%0AGlitch%0A%40%403%40%40%0AFlip
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ur&dt=t&q=Iris%0A%40%401%40%40%0ABlur%0A%40%402%40%40%0AGlitch%0A%40%403%40%40%0AFlip
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=uz&dt=t&q=Iris%0A%40%401%40%40%0ABlur%0A%40%402%40%40%0AGlitch%0A%40%403%40%40%0AFlip
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=Iris%0A%40%401%40%40%0ABlur%0A%40%402%40%40%0AGlitch%0A%40%403%40%40%0AFlip

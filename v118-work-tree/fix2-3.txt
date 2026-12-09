@@ -1,0 +1,2 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=lb&dt=t&q=Gradient
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=lb&dt=t&q=Off

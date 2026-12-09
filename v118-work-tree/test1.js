@@ -1,0 +1,18 @@
+const a=document.querySelector("#xdone a");
+const resp=await fetch(a.href);
+const buf=await resp.arrayBuffer();
+const b=new Uint8Array(buf);
+const ftyp=String.fromCharCode(b[4],b[5],b[6],b[7]);
+const brand=String.fromCharCode(b[8],b[9],b[10],b[11]);
+document.getElementById("xmodal").classList.remove("open");
+S.t=2.0; drawPreview();
+const vtrack=S.tracks[0], before=vtrack.clips.length;
+S.sel={clipId:vtrack.clips[0].id};
+splitSelected();
+const afterSplit=vtrack.clips.length;
+const c=vtrack.clips[0];
+S.sel={clipId:c.id};
+kfSet(c,"scale",0.2,1); kfSet(c,"scale",1.0,1.8);
+const midScale=kfVal(c,"scale",0.6);
+LANG="ar"; applyI18n();
+return JSON.stringify({ftyp:ftyp,brand:brand,bytes:buf.byteLength,before:before,afterSplit:afterSplit,midScale:Math.round(midScale*100)/100,dir:document.documentElement.dir,exportBtn:document.getElementById("btnExport").textContent});

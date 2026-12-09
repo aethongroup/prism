@@ -1,0 +1,4 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Chime
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Horn
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Heartbeat
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Bubble

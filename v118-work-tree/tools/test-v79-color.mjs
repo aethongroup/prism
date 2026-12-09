@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root=path.resolve(new URL('..',import.meta.url).pathname);
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const deployed=fs.readFileSync(path.join(root,'public/index.html'),'utf8');
+const sw=fs.readFileSync(path.join(root,'public/sw.js'),'utf8');
+assert.equal(html,deployed,'root and deployed HTML must match');
+assert(Number(sw.match(/prism-static-v(\d+)/)?.[1]||0)>=95,'service worker cache namespace must be current');
+for(const key of ['shadowColor','shadowMix','midtoneColor','midtoneMix','highlightColor','highlightMix']) assert.ok(html.includes(key),`${key} must be wired`);
+assert.match(html,/3-Way Color Tint/,'color tint controls must be visible');
+assert.match(html,/globalCompositeOperation=wheel\[2\]/,'blend mode must be applied');
+assert.match(html,/c\.fx\.shadowMix/,'shadow strength must feed renderer');
+assert.match(html,/c\.fx\.midtoneMix/,'midtone strength must feed renderer');
+assert.match(html,/c\.fx\.highlightMix/,'highlight strength must feed renderer');
+assert.match(html,/shadowMix:0,midtoneColor:"#ffffff",midtoneMix:0,highlightColor:"#ffffff",highlightMix:0/,'new clips and reset use neutral defaults');
+console.log('PRISM V79 color grading checks passed: 11 assertions');

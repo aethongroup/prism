@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const root=new URL('../',import.meta.url).pathname;
+const html=fs.readFileSync(root+'index.html','utf8');
+const pub=fs.readFileSync(root+'public/index.html','utf8');
+const sw=fs.readFileSync(root+'public/sw.js','utf8');
+assert.equal(html,pub,'root and deployed HTML must match');
+assert.match(sw,/prism-static-v118/,'service worker cache namespace bumped');
+const mixStart=html.indexOf('async function mixAudio('),mixEnd=html.indexOf('\nasync function exportMp4',mixStart);
+assert.ok(mixStart>=0&&mixEnd>mixStart,'offline audio mixer found');
+const mix=html.slice(mixStart,mixEnd);
+for(const feature of ['automationCurve','setValueCurveAtTime','"stereoWidth"','"wetDry"','"reverb"','"delay"','processed.connect(dry)','wet.connect(g)']) assert.ok(mix.includes(feature),`offline automation support: ${feature}`);
+assert.ok(mix.indexOf('automationCurve')<mix.indexOf('processed.connect(dry)'),'automation curve builder precedes FX routing');
+const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).filter(x=>x.trim());
+for(const source of scripts)new vm.Script(source);
+console.log(`PRISM V94: ${scripts.length} inline scripts parsed; offline WAV/MP4 automation routing checks passed.`);

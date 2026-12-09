@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ny&dt=t&q=Media%20replaced
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Off
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Aurora
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Sunset
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Gold

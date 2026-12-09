@@ -1,0 +1,1 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zu&dt=t&q=Iris%0A%40%401%40%40%0ABlur%0A%40%402%40%40%0AGlitch%0A%40%403%40%40%0AFlip

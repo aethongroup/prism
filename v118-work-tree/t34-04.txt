@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fr&dt=t&q=Voice%0A%40%401%40%40%0AChipmunk%0A%40%402%40%40%0ADeep%0A%40%403%40%40%0ARobot%0A%40%404%40%40%0AEcho
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fy&dt=t&q=Voice%0A%40%401%40%40%0AChipmunk%0A%40%402%40%40%0ADeep%0A%40%403%40%40%0ARobot%0A%40%404%40%40%0AEcho
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ga&dt=t&q=Voice%0A%40%401%40%40%0AChipmunk%0A%40%402%40%40%0ADeep%0A%40%403%40%40%0ARobot%0A%40%404%40%40%0AEcho
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=gl&dt=t&q=Voice%0A%40%401%40%40%0AChipmunk%0A%40%402%40%40%0ADeep%0A%40%403%40%40%0ARobot%0A%40%404%40%40%0AEcho
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=gu&dt=t&q=Voice%0A%40%401%40%40%0AChipmunk%0A%40%402%40%40%0ADeep%0A%40%403%40%40%0ARobot%0A%40%404%40%40%0AEcho

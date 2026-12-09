@@ -1,0 +1,20 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const root = new URL('..', import.meta.url).pathname;
+const html = fs.readFileSync(`${root}/index.html`, 'utf8');
+const deployed = fs.readFileSync(`${root}/public/index.html`, 'utf8');
+const sw = fs.readFileSync(`${root}/public/sw.js`, 'utf8');
+assert.equal(html, deployed, 'root and deployed HTML must match');
+assert.match(html, /Audio Effects Rack · Live \/ WebM \/ WAV \/ MP4/, 'effects rack UI exists');
+for (const key of ['reverb','delay','stereoWidth','noiseGate']) assert.match(html, new RegExp(`af\\.${key}`), `${key} setting is wired`);
+assert.match(html, /createConvolver\(\)/, 'convolution reverb node exists');
+assert.match(html, /createDelay\(1\.5\)/, 'delay node exists');
+assert.match(html, /createChannelSplitter\(2\)/, 'stereo width splitter exists');
+assert.match(html, /threshold\.value=-42/, 'noise gate dynamics stage exists');
+assert.match(html, /processed\.connect\(dry\);dry\.connect\(g\);[\s\S]*?g\.connect\(clipPan\);clipPan\.connect\(trackBus\.gain\)/, 'dry signal remains connected to master');
+assert.match(sw, /prism-static-v118/, 'service worker cache is bumped');
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).filter(x => x.trim());
+let checked = 0;
+for (const source of scripts) { new vm.Script(source); checked++; }
+console.log(`PRISM V89 Effects Rack: ${checked} inline scripts parsed; UI, reverb, delay, stereo width, gate, persistence source and cache checks passed.`);

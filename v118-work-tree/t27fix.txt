@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&q=No%20clear%20beats%20found
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&q=%7Bn%7D%20beat%20markers%20added
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=Analyzing%20beats%E2%80%A6
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=No%20clear%20beats%20found
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&q=%7Bn%7D%20beat%20markers%20added

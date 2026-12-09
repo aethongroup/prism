@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=cy&dt=t&q=Reverse%0A%40%401%40%40%0AReversed%3A%20video%20and%20export%20audio%20run%20backwards%3B%20live%20preview%20shows%20frames%20only%2C%20muted
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=da&dt=t&q=Reverse%0A%40%401%40%40%0AReversed%3A%20video%20and%20export%20audio%20run%20backwards%3B%20live%20preview%20shows%20frames%20only%2C%20muted
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=de&dt=t&q=Reverse%0A%40%401%40%40%0AReversed%3A%20video%20and%20export%20audio%20run%20backwards%3B%20live%20preview%20shows%20frames%20only%2C%20muted
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=el&dt=t&q=Reverse%0A%40%401%40%40%0AReversed%3A%20video%20and%20export%20audio%20run%20backwards%3B%20live%20preview%20shows%20frames%20only%2C%20muted
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=eo&dt=t&q=Reverse%0A%40%401%40%40%0AReversed%3A%20video%20and%20export%20audio%20run%20backwards%3B%20live%20preview%20shows%20frames%20only%2C%20muted

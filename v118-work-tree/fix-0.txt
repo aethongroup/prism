@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ha&dt=t&q=Ice
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&q=Aurora
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&q=Sunset
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&q=Ice
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&q=Media%20replaced

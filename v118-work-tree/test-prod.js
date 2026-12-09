@@ -1,0 +1,11 @@
+const out={};
+out.picker=document.getElementById("lsel").options.length;
+await setLang("ja");
+out.jaDir=document.documentElement.dir;out.jaFx=T("fx");out.jaExp=T("export");
+await setLang("ur");
+out.urDir=document.documentElement.dir;out.urFx=T("fx");
+await addSampleClip();
+const ids=Object.keys(S.media);addClipToTimeline(ids[ids.length-1]);
+S.t=1.0;drawPreview();
+out.clips=S.tracks.reduce((n,t)=>n+t.clips.length,0);
+return out;

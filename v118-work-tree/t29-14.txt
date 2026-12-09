@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=si&dt=t&q=Speed%20ramp%0A%40%401%40%40%0ASlow%20to%20fast%0A%40%402%40%40%0AFast%20to%20slow%0A%40%403%40%40%0ASlow-mo%20middle
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sk&dt=t&q=Speed%20ramp%0A%40%401%40%40%0ASlow%20to%20fast%0A%40%402%40%40%0AFast%20to%20slow%0A%40%403%40%40%0ASlow-mo%20middle
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sl&dt=t&q=Speed%20ramp%0A%40%401%40%40%0ASlow%20to%20fast%0A%40%402%40%40%0AFast%20to%20slow%0A%40%403%40%40%0ASlow-mo%20middle
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sm&dt=t&q=Speed%20ramp%0A%40%401%40%40%0ASlow%20to%20fast%0A%40%402%40%40%0AFast%20to%20slow%0A%40%403%40%40%0ASlow-mo%20middle
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sn&dt=t&q=Speed%20ramp%0A%40%401%40%40%0ASlow%20to%20fast%0A%40%402%40%40%0AFast%20to%20slow%0A%40%403%40%40%0ASlow-mo%20middle

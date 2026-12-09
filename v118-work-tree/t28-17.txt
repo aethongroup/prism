@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tr&dt=t&q=Shutter%0A%40%401%40%40%0AZap%0A%40%402%40%40%0AChime%0A%40%403%40%40%0AHorn%0A%40%404%40%40%0AHeartbeat%0A%40%405%40%40%0ABubble
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=uk&dt=t&q=Shutter%0A%40%401%40%40%0AZap%0A%40%402%40%40%0AChime%0A%40%403%40%40%0AHorn%0A%40%404%40%40%0AHeartbeat%0A%40%405%40%40%0ABubble
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ur&dt=t&q=Shutter%0A%40%401%40%40%0AZap%0A%40%402%40%40%0AChime%0A%40%403%40%40%0AHorn%0A%40%404%40%40%0AHeartbeat%0A%40%405%40%40%0ABubble
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=uz&dt=t&q=Shutter%0A%40%401%40%40%0AZap%0A%40%402%40%40%0AChime%0A%40%403%40%40%0AHorn%0A%40%404%40%40%0AHeartbeat%0A%40%405%40%40%0ABubble
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=Shutter%0A%40%401%40%40%0AZap%0A%40%402%40%40%0AChime%0A%40%403%40%40%0AHorn%0A%40%404%40%40%0AHeartbeat%0A%40%405%40%40%0ABubble

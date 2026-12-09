@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const root=new URL('../',import.meta.url).pathname;
+const html=fs.readFileSync(root+'index.html','utf8');
+const pub=fs.readFileSync(root+'public/index.html','utf8');
+const sw=fs.readFileSync(root+'public/sw.js','utf8');
+assert.equal(html,pub,'root and deployed HTML must match');
+assert.match(html,/id="audioTrackMeters"/,'per-track meter host exists');
+assert.match(html,/box.className="trackMeter"/,'track meter UI is generated');
+assert.match(html,/S\._trackAnalysers\[tid\]/,'analyser is maintained per track');
+assert.match(html,/pan\.connect\(S\._trackAnalysers\[tid\]\.split\)/,'media source feeds its track analyser');
+assert.match(html,/entry\.left\.getFloatTimeDomainData\(entry\.dataL\)/,'track analyser samples signal');
+assert.match(html,/rms=Math\.max\(a\.rms,b\.rms\)/,'track RMS is calculated');
+assert.match(html,/now<entry\.clipUntil/,'track clipping state is indicated');
+assert.match(html,/S\._meterAnalyser\.connect\(S\._dest\)/,'master capture routing remains present');
+assert.match(sw,/prism-static-v118/,'service worker cache is versioned');
+console.log('PRISM V87 per-track audio meter checks: 10 PASS');

@@ -1,0 +1,5 @@
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=cy&dt=t&q=Photo%20tools%0A%40%401%40%40%0AShadow%0A%40%402%40%40%0ACorners%0A%40%403%40%40%0ABorder
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=da&dt=t&q=Photo%20tools%0A%40%401%40%40%0AShadow%0A%40%402%40%40%0ACorners%0A%40%403%40%40%0ABorder
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=de&dt=t&q=Photo%20tools%0A%40%401%40%40%0AShadow%0A%40%402%40%40%0ACorners%0A%40%403%40%40%0ABorder
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=el&dt=t&q=Photo%20tools%0A%40%401%40%40%0AShadow%0A%40%402%40%40%0ACorners%0A%40%403%40%40%0ABorder
+https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=eo&dt=t&q=Photo%20tools%0A%40%401%40%40%0AShadow%0A%40%402%40%40%0ACorners%0A%40%403%40%40%0ABorder
