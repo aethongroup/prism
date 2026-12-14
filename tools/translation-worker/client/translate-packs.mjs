@@ -129,8 +129,8 @@ function judge(src, out, locale) {
 async function callWorker(source, target, strings) {
   const url = WORKER + (ROUTE === "m2m" ? "/translate" : "/translate-instruct");
   const body = ROUTE === "m2m"
-    ? { source, target, strings }
-    : { source, target, strings, model: MODEL, max_tokens: 512, label_prompt: true, repair: true };
+    ? { source, target, strings, product: 'prism' }
+    : { source, target, strings, product: 'prism', model: MODEL, max_tokens: 512, label_prompt: true, repair: true };
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json", "user-agent": UA },

@@ -1,0 +1,4 @@
+{"main_module":"worker.js","compatibility_date":"2026-01-01","bindings":[
+ {"type":"ai","name":"AI"},
+ {"type":"analytics_engine","name":"TR_ANALYTICS","dataset":"tr_requests"},
+ {"type":"analytics_engine","name":"SPEND_ANALYTICS","dataset":"ai_spend"}]}
