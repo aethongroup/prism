@@ -172,3 +172,20 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/958e5017e0e74e6858938
 `meta.json` is `{"main_module":"worker.js","compatibility_date":"2026-01-01","bindings":[{"type":"ai","name":"AI"}]}`.
 The workers.dev route must be enabled once per script: `POST /accounts/<id>/workers/scripts/datum-tr/subdomain`
 with `{"enabled":true,"previews_enabled":false}`.
+
+## This file is the source of record, and aethongroup/aethon-desktop deploys it
+
+`worker.js` here is the source that runs at `datum-tr.aethongroup.workers.dev`. Until 2026-12-14 the
+running script was a bundle with no source beside it: this file was the deployed module byte for byte,
+which made it the truth and unreadable at the same time, while a second, older copy of the worker sat in
+aethon-desktop with a deploy workflow that would have published it over the running one and stopped every
+product's spend attribution without a single red step.
+
+The deploy now lives in aethongroup/aethon-desktop (`translation-worker-deploy.yml`) and it checks THIS
+repository out at a pinned 40-character sha before deploying, so there is one owner of the source and one
+place that can put it live. A change here needs that pin moved in the deploy workflow; a deploy cannot
+run a tree that is not in this repository's history.
+
+Six tests sit beside it and run before anything is deployed: `test-limits`, `test-spend`, `test-fragment`,
+`test-script-guard`, `test-short-label`. They import the worker directly, so they test the source that
+ships rather than a copy of it.
