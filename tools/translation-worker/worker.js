@@ -77,7 +77,15 @@ const IP_MAX_REQUESTS = 400;
 const IP_MAX_NEURONS = 2000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_MAX_NEURONS = 4000;
-const CELL_NEURONS = { translate: 0.5, instruct: 20 };
+// What one cell costs, in neurons, for the budget guards below. Derived on 2026-12-14 from the real
+// rows in the ai_spend dataset, not estimated: 253 measured translate calls (mean 0.519, max 4.16) and
+// 199 measured instruct calls (mean 8.15, max 25.28), recorded by the spend rows this worker writes.
+// Each constant is 1.5x the measured mean, deliberately below the observed per-call maximum, so one
+// burst of unusually long strings can still overshoot a day's cap by that tail - the cap is a guard,
+// not a bill. The old instruct value of 20 was 2.5x the measured cost, which made the 4,000-a-day cap
+// refuse work about two and a half times earlier than the pool required. Re-derive both numbers from
+// ai_spend if the model, max_tokens or the prompt shape changes.
+const CELL_NEURONS = { translate: 0.8, instruct: 12 };
 
 const IP_USAGE = new Map();          // address -> { windowStart, requests, neurons }
 let DAY = { dayStart: 0, neurons: 0 };
