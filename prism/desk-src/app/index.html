@@ -2274,6 +2274,28 @@ function toastLift(){
 }
 addEventListener("resize",()=>{if(document.getElementById("toast").classList.contains("show"))toastLift();});
 addEventListener("orientationchange",()=>toastLift());
+/* A question asked on the control itself. confirm() is answered by the host, and this page is also served
+   as the web app and opened in WebViews where nothing answers it - the press then does nothing at all and
+   says nothing. First press turns the control into the question in its own words, the second press on that
+   same control does it, and it goes back to its own label in the press that acts or after six seconds. */
+var ARMPRESS={};
+function armPress(btn,key,label,run){
+  if(!btn)return false;
+  var now=Date.now(),held=ARMPRESS[key];
+  if(held&&now-held.at<6000){
+    clearTimeout(held.timer);delete ARMPRESS[key];
+    var back=btn.getAttribute("data-idle");
+    if(back!=null){btn.textContent=back;btn.setAttribute("aria-label",back);}
+    run();return true;
+  }
+  if(held)clearTimeout(held.timer);
+  var idle=btn.getAttribute("data-idle")||btn.textContent;
+  btn.setAttribute("data-idle",idle);
+  btn.textContent=label;btn.setAttribute("aria-label",label);
+  ARMPRESS[key]={at:now,timer:setTimeout(function(){delete ARMPRESS[key];
+    if(btn.getAttribute("data-idle")===idle){btn.textContent=idle;btn.setAttribute("aria-label",idle);}},6000)};
+  return false;
+}
 function toast(m){toastLift();const el=$("toast");el.textContent=m;el.classList.add("show");
   clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove("show"),2200);}
 
@@ -4924,7 +4946,7 @@ function pmRender(){
     row.appendChild(bd);
     if(ix.length>1){
       const bx=document.createElement("button");bx.textContent=T("deleteP");bx.className="danger";
-      bx.onclick=()=>{if(confirm(T("confirmDelP"))){delProject(e.pid);pmRender();}};
+      bx.onclick=()=>{if(armPress(bx,"del-"+e.pid,T("confirmDelP"),()=>{delProject(e.pid);pmRender();}))return;};
       row.appendChild(bx);
     }
     list.appendChild(row);
