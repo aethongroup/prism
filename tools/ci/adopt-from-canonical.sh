@@ -13,13 +13,20 @@
 #   4. writes a row to tools/ci/adoption-record.tsv: path, canonical sha256, exit code, first line of output
 # It refuses to write a row when the gate could not load or the run failed. "Adopted" is a fact about a run.
 #
+# A file that does not apply here is recorded, not copied, and the record says why: --not-applicable <reason>
+# writes the row with exit 4 (the fleet's NOT-APPLICABLE code) and the canonical digest it would have taken, and
+# touches nothing. A gate that would exit 3 here for a real reason is not a gate this repository needs, and saying
+# so once - mechanically, with the reason - is better than carrying a permanent red or a dead copy.
+#
 # usage: tools/ci/adopt-from-canonical.sh <path-relative-to-both-repos> [--canonical <dir>] [--args "<what the gate needs>"]
-# exit: 0 adopted and recorded, 1 the gate is not usable, 3 could not run (no canonical checkout, no file)
+#        tools/ci/adopt-from-canonical.sh <path> --not-applicable "<why this repository does not need it>"
+# exit: 0 adopted and recorded (or recorded not-applicable), 1 the gate is not usable, 3 could not run
 set -uo pipefail
 
-rel=""; CANON="${CANON:-}"; GATE_ARGS=""
+rel=""; CANON="${CANON:-}"; GATE_ARGS=""; NA_REASON=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --not-applicable) NA_REASON="$2"; shift 2;;
     --canonical) CANON="$2"; shift 2;;
     --args) GATE_ARGS="$2"; shift 2;;   # what this gate needs to run at all, e.g. --url <local site>
     -h|--help) sed -n '2,22p' "$0"; exit 0;;
@@ -31,6 +38,18 @@ done
 [ -f "$CANON/$rel" ] || { echo "COULD-NOT-RUN: $CANON/$rel does not exist, so there is nothing to adopt"; exit 3; }
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
+
+# Not applicable: a record, not a copy. The digest is still worth writing - it says which canonical file this
+# decision was made about - and nothing in the tree changes.
+if [ -n "$NA_REASON" ]; then
+  canon_sha=$(sha256sum "$CANON/$rel" | cut -d' ' -f1)
+  record="$here/tools/ci/adoption-record.tsv"
+  [ -f "$record" ] || printf 'path\tcanonical_sha256\texit\tfirst_line\n' > "$record"
+  printf '%s\t%s\t4\tNOT APPLICABLE: %s\n' "$rel" "$canon_sha" "$NA_REASON" >> "$record"
+  echo "recorded not-applicable: $rel - $NA_REASON"
+  exit 0
+fi
+
 mkdir -p "$(dirname "$rel")"
 # Staged beside the destination, not on it: a refusal must leave the tree exactly as it was found, so the
 # copy lives at <rel>.adopting until every check has passed and is removed otherwise.

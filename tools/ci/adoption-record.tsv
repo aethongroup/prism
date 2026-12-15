@@ -1,3 +1,5 @@
 path	canonical_sha256	exit	first_line
 tools/release/console-drift.mjs	ad4e3f0e4fd4b44e59e7bc38068e3679babb753f0d3e4c00e78d3af18a3408bc	0	PASS script beside a source map, map last -> picked worker.mjs/
 tools/release/verify-site.mjs	12b2fc4e318dbe668d3cd219b73e8b87a9ea38a3e6656f3d141c1cbdb4b244db	0	PASS no --expect is a refusal, not a guess: exit 3, "no --expect given"
+tools/release/i18n-english-words.mjs	8de55af5498dc0425f454ed7dd7f90d98ab0d32fdab1487f04ce13378dd9da8b	4	NOT APPLICABLE: prism keeps its translations inline in prism/desk-src/app/index.html and tools/release/i18n_english_words.mjs reads that inline I18N dictionary, so there are no pack files for the canonical gate to scan
+tools/release/make-payload.mjs	c060e5e42cc7e25f71df4c574fec25c851df406123b28694250b51880335d124	4	NOT APPLICABLE: prism does not assemble a release payload the canonical way; its web build ships from prism/desk-src and no payload archive is built in this repository
