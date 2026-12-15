@@ -10,7 +10,8 @@
  * when the list is not empty. It writes the frames it looked at, so a human can look too.
  *
  * Usage:
- *   node tools/release/panel-360-gate.mjs [--url https://lucid-aethon.pages.dev/] [--out /tmp/panel360]
+ *   node tools/release/panel-360-gate.mjs [--url http://127.0.0.1:8788/] [--out /tmp/panel360] [--allow-writes]
+     (serve it first: npx wrangler pages dev lucid-web --port 8788 --kv LUCID_KV --d1 LUCID_DB=lucid-local)
  *
  * Exit 1 on any failed assertion, and exit 1 when it could not render at all: a gate that passes
  * because it never looked is the failure this file exists to catch.
@@ -23,9 +24,24 @@ import { tmpdir } from 'node:os';
 
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 ? argv[i + 1] : d; };
-const URL_ = arg('url', 'https://lucid-aethon.pages.dev/');
+/* Default to a local server, not production. Every page load against the deployed site runs the
+   Pages Function once per asset - about twenty invocations for one cold load - and the account's
+   free allowance is shared with real users; a gate that looks at layout has no reason to spend it.
+   Pass --url to look somewhere else. */
+const URL_ = arg('url', 'http://127.0.0.1:8788/');
 const OUT = arg('out', '/tmp/panel360');
 mkdirSync(OUT, { recursive: true });
+
+/* This gate WRITES to whatever host it is given: it seeds two rows, seeds four more, deletes one and
+   clears the list. Pointed at production, that is somebody's real memories in the blast radius, and a
+   gate whose proof is "clear all left 0 on the server" can only be proved by clearing. So it refuses a
+   non-local host unless the caller says, on the command line, that it means it. */
+const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/.test((() => { try { return new URL(URL_).hostname; } catch (e) { return ''; } })());
+if (!LOCAL && !argv.includes('--allow-writes')) {
+  console.log('REFUSED panel-360: ' + URL_ + ' is not a local server. This gate seeds, deletes and clears rows,');
+  console.log('so it will not run against a host it could damage. Pass --allow-writes if that host is a test copy.');
+  process.exit(1);
+}
 
 const W = 360, H = 800;
 const CDP = 9200 + Math.floor(Math.random() * 400);
@@ -64,7 +80,7 @@ console.log('build ' + build);
 const key = 'gate360' + Date.now().toString(16);
 const seeded = await ev(`(async()=>{const k=${JSON.stringify(key)};localStorage.setItem('lucid.mem.key',k);
   const save=t=>fetch('/api/memory',{method:'POST',headers:{'content-type':'application/json','x-lucid-mem':k},body:JSON.stringify({op:'save',text:t})}).then(r=>r.json());
-  await save('my sister is called Nour'); await save('the deploy key lives in {vault}, not in the repo');
+  await save('seed row 1 (gate)'); await save('seed row 2 (gate)');
   const r=await fetch('/api/memory',{method:'POST',headers:{'content-type':'application/json','x-lucid-mem':k},body:JSON.stringify({op:'list'})});
   const j=await r.json(); return j.count;})()`);
 if (seeded !== 2) fail('could not seed two items through the API (got ' + JSON.stringify(seeded) + '), so the panel is not being tested against real data');
@@ -101,7 +117,7 @@ for (const [label] of themes) {
      gate that carries state between passes measures a different page each time. */
   await ev(`(async()=>{const k=localStorage.getItem('lucid.mem.key');
     const call=b=>fetch('/api/memory',{method:'POST',headers:{'content-type':'application/json','x-lucid-mem':k},body:JSON.stringify(b)}).then(r=>r.json());
-    await call({op:'clear'}); await call({op:'save',text:'my sister is called Nour'}); await call({op:'save',text:'the deploy key lives in {vault}, not in the repo'});
+    await call({op:'clear'}); await call({op:'save',text:'seed row 1 (gate)'}); await call({op:'save',text:'seed row 2 (gate)'});
     await window.renderMemory();})()`);
   await new Promise(r => setTimeout(r, 600));
   const m = await measure();
@@ -121,7 +137,7 @@ for (const [label] of themes) {
      the last row's control is fully inside the card rather than half-painted at its edge. */
   const more = await ev(`(async()=>{const k=localStorage.getItem('lucid.mem.key');
     const save=t=>fetch('/api/memory',{method:'POST',headers:{'content-type':'application/json','x-lucid-mem':k},body:JSON.stringify({op:'save',text:t})}).then(r=>r.json());
-    for (const t of ['third remembered line','fourth remembered line','fifth remembered line','sixth remembered line']) await save(t);
+    for (const t of ['seed row 3 (gate)','seed row 4 (gate)','seed row 5 (gate)','seed row 6 (gate)']) await save(t);
     await window.renderMemory(); return document.querySelectorAll('#memList .mem-item').length;})()`);
   if (more !== 6) fail(`${label}: expected 6 rows after seeding four more, found ${more}`);
   const reach = await ev(`(()=>{const card=document.querySelector('.modal:not([hidden]) .modal-card')||document.querySelector('.modal-card');
@@ -129,6 +145,7 @@ for (const [label] of themes) {
     last.scrollIntoView({block:'end'}); const b=last.querySelector('.mem-del').getBoundingClientRect(); const c=card.getBoundingClientRect();
     return {btnBottom:Math.round(b.bottom), cardBottom:Math.round(c.bottom), btnRight:Math.round(b.right), viewW:document.documentElement.clientWidth,
             faded:getComputedStyle(card,'::after').height};})()`);
+  if (!reach) { fail(`${label}: could not read the 6-row card geometry, so this pass measured nothing`); continue; }
   console.log(`${label} 6 rows: btnBottom=${reach.btnBottom} cardBottom=${reach.cardBottom} fade=${reach.faded}`);
   if (reach.btnBottom > reach.cardBottom) fail(`${label}: with 6 rows the last Delete button is painted past the card edge (${reach.btnBottom} > ${reach.cardBottom})`);
   if (reach.btnRight > reach.viewW) fail(`${label}: with 6 rows the last Delete button runs past the screen`);
