@@ -2,7 +2,7 @@ name: PRISM web release (the file behind prism/web)
 # The download router resolves prism/web by the tag prefix prism-web-v. That tag is a build output, not a
 # thing someone remembers to publish: this workflow builds the zip from the tree the site serves, refuses
 # to publish unless the zip's index.html is byte-identical to the live page, then reads the route back cold
-# and fails unless it hands back the bytes just published. Run by tools/release/deploy-prism.sh at the end
+# and fails unless it hands back the bytes just published. Run by tools/release/prism-mirror-deploy.sh at the end
 # of every deploy, and runnable by hand for any build.
 on:
   workflow_dispatch:

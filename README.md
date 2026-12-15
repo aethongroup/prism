@@ -4,7 +4,7 @@
 > https://prism-axd.pages.dev is built and deployed from `prism/desk-src/app` in
 > **aethongroup/aethon-desktop**, and that tree runs ahead of this one: on 2026-12-09 this repo's
 > `sw.js` was at `prism-static-v267` while live was `v271`. A fix committed here ships nothing, and a
-> deploy from here is a rollback - `tools/release/deploy-prism.sh` now refuses to run in this repo for
+> deploy from here is a rollback - `tools/release/prism-mirror-deploy.sh` now refuses to run in this repo for
 > that reason.
 >
 > This is a filtered split of the PRISM paths from aethon-desktop, kept for PRISM's own history. Read

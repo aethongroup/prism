@@ -21,10 +21,10 @@ fi
 # index.html is byte-identical to the live page, and reads the route back cold. A deploy that cannot
 # publish the file fails here instead of shipping a dead download.
 #
-# Usage: tools/release/deploy-prism.sh v267
+# Usage: tools/release/prism-mirror-deploy.sh v267
 # Needs: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment, gh authenticated for the repo.
 set -euo pipefail
-B="${1:?usage: deploy-prism.sh vNNN   (for example v267)}"
+B="${1:?usage: prism-mirror-deploy.sh vNNN   (for example v267)}"
 APP=prism/desk-src/app
 OUT="/tmp/deploy-${B}"
 PROJECT=prism
@@ -39,7 +39,7 @@ rm -rf "$OUT"
 node tools/release/stamp-build.mjs --src "$APP" --out "$OUT"
 node tools/release/page-integrity.mjs "$OUT" --require-stamp
 node tools/release/check-cache-version.mjs --pre "$APP"
-node tools/release/i18n-served-gate.mjs "$OUT" | tail -2
+node tools/release/i18n-served-gate-prism.mjs "$OUT" | tail -2
 
 echo "== 3/6 deploy"
 npx --yes wrangler@3 pages deploy "$OUT" --project-name "$PROJECT" --branch main --commit-dirty=true | tail -3
