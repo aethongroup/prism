@@ -148,7 +148,9 @@ if (REPO) {
   if (repo) {
     const same = md5(payload) === md5(repo);
     const sameContent = md5(norm(payload)) === md5(norm(repo));
-    if (!same && !sameContent) fail('the packaged main.js is not the repo main.js (payload ' + md5(payload) + ', repo ' + md5(repo) + ')');
+    if (!same && !sameContent) fail('the packaged main.js is not the repo main.js - content, not line endings:'
+      + ' payload ' + md5(payload) + ' raw / ' + md5(norm(payload)) + ' normalised, ' + payload.length + ' bytes;'
+      + ' repo ' + md5(repo) + ' raw / ' + md5(norm(repo)) + ' normalised, ' + repo.length + ' bytes');
     else if (!same) ok('packaged main.js matches the repo copy apart from line endings (payload ' + md5(payload) + ' raw, ' + md5(norm(payload)) + ' normalised; repo ' + md5(repo) + ' raw)');
     else ok('packaged main.js is byte-identical to the repo copy (' + md5(payload) + ')');
   }
@@ -157,7 +159,9 @@ if (REPO) {
 if (live(pUp)) {
   ok('update path is live: ' + pUp.name + ' = ' + pUp.url + ', read ' + pUp.references + ' time(s) besides its declaration, update:check and update:apply both handled');
 } else {
-  const reg = existsSync(REG) ? JSON.parse(readFileSync(REG, 'utf8')) : {};
+  let reg = {};
+  if (existsSync(REG)) reg = JSON.parse(readFileSync(REG, 'utf8'));
+  else fail('the updater registry was not read: ' + REG + ' does not exist, so any "no registry entry" below would be a guess, not a reading');
   const entry = reg[PRODUCT];
   if (!entry) fail('no working update path and no registry entry: ' + PRODUCT + ' cannot update itself and nobody wrote that down');
   else if (entry.status !== 'no-updater') fail('registry says ' + entry.status + ' for ' + PRODUCT + ' but this payload has no live updater');
