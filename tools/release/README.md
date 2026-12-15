@@ -34,7 +34,8 @@ deployed site is the first step of any release, not a step to remember. The work
 `LUCID payload from the repo trees` does it, and it refuses to run unless the repo's `lucid-web`
 is the build the live site is serving.
 
-The documented command in `make-payload.mjs` does not work on this repo as it stands. Three things
+The documented command in the canonical `make-payload.mjs` (aethon-desktop; this repository does not carry it
+and does not build payloads - see tools/ci/adoption-record.tsv) does not work on this repo as it stands. Three things
 bite, all found on 2026-12-08 while making the payload for 1.9.49:
 
 - **`products.json` points lucid's desktop tree at `apps/d`, which does not exist.** The shell is
@@ -133,7 +134,7 @@ box believing it had a composer.
 
 ### A payload tag is `lucide-payload-*`, and both spellings resolve
 
-The convention in `make-payload.mjs` and in every historical tag is `lucide-payload-vNNN` - with the e.
+The convention in the canonical `make-payload.mjs` and in every historical tag is `lucide-payload-vNNN` - with the e.
 The APK workflow's "newest payload" guard accepts both spellings, `^lucid(e)?-payload-v[0-9]+$`, on
 purpose: LUCID also cut `lucid-payload-v788` and `-v789` to satisfy an earlier guard that tested the
 no-e spelling, and narrowing the pattern would make those two unreachable. Do not narrow it. Use

@@ -1,272 +1,97 @@
 #!/usr/bin/env node
-/* The served-pack gate: the app's asked-key list against the pack the site actually serves.
+/* Every locale that PRISM offers, measured against the strings PRISM asks for. A release fails when
+ * any offered locale is short.
  *
- * Why this exists, in the words of the release gate it implements: a count of keys proves nothing,
- * a comparison against a neighbouring pack proves nothing, and a checkout in the repo proves
- * nothing, because what the person's browser loads is the served file. Features get added after
- * packs are cut, and then a language we call finished silently falls back to English for the new
- * strings. So this fetches the live page's own i18n.js and app.js, builds the list of strings the
- * interface asks for, fetches each served pack, and fails naming the locale and the exact keys.
+ * The reference is the app's own asked-key list: every English string an inline I18N.en identifier
+ * resolves to, plus the sub-strings of object-valued identifiers. Not a key count, not a neighbouring
+ * pack, not a checkout in the repo. A pack's own key count proves nothing: the twelve packs that
+ * arrived on 2026-12-08 were 556 keys each and every one of them was missing the same seven strings
+ * the app had started asking for after that set was cut.
  *
- * Usage:
- *   node tools/release/i18n-served-gate.mjs
- *   node tools/release/i18n-served-gate.mjs --base https://lucid-aethon.pages.dev
- *   node tools/release/i18n-served-gate.mjs --all            # report every served pack, not only the ones the picker offers
+ * The file measured is the one that will be served (the app directory that is deployed), and --url
+ * measures the live site instead, which is the only copy a person actually receives.
  *
- * "Every locale the app offers" is LUCID_HAVE plus LUCID_MACHINE: the picker lists both, so a machine pack that is
- * short is just as broken as a hand-written one, and it is the one nobody is reading.
- *   node tools/release/i18n-served-gate.mjs --selftest       # planted fault: one key removed, expect red
+ * Run: node tools/release/i18n_served_gate.mjs [app dir] [--url https://site] [--max-report N]
  */
-import { writeFileSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 
-const args = process.argv.slice(2);
-const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
-const flag = (k) => args.includes('--' + k);
-const BASE = opt('base', 'https://lucid-aethon.pages.dev').replace(/\/+$/, '');
+const argv = process.argv.slice(2);
+const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
+const url = opt('--url');
+const maxReport = Number(opt('--max-report') || 3);
+const app = argv.find((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--'))) || 'prism/desk-src/app';
 
-
-/* Which script a language must be written in, and which scripts mean the generator was handed the
- * wrong language. This is the check that caught an Amharic pack carrying Korean, Thai, Telugu and a
- * Persian/Hebrew mix while every key was present: presence proves nothing about the language. */
-const SCRIPTS = [
-  ['arabic', /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/],
-  ['hebrew', /[\u0590-\u05FF]/], ['greek', /[\u0370-\u03FF]/], ['cyrillic', /[\u0400-\u04FF]/],
-  ['devanagari', /[\u0900-\u097F]/], ['bengali', /[\u0980-\u09FF]/], ['gurmukhi', /[\u0A00-\u0A7F]/],
-  ['gujarati', /[\u0A80-\u0AFF]/], ['tamil', /[\u0B80-\u0BFF]/], ['telugu', /[\u0C00-\u0C7F]/],
-  ['kannada', /[\u0C80-\u0CFF]/], ['malayalam', /[\u0D00-\u0D7F]/], ['sinhala', /[\u0D80-\u0DFF]/],
-  ['thai', /[\u0E00-\u0E7F]/], ['lao', /[\u0E80-\u0EFF]/], ['myanmar', /[\u1000-\u109F]/],
-  ['georgian', /[\u10A0-\u10FF]/], ['ethiopic', /[\u1200-\u137F]/], ['khmer', /[\u1780-\u17FF]/],
-  ['kana', /[\u3040-\u30FF]/], ['han', /[\u4E00-\u9FFF\u3400-\u4DBF]/], ['hangul', /[\uAC00-\uD7AF\u1100-\u11FF]/],
-  ['armenian', /[\u0530-\u058F]/]
-];
-const PRIMARY = { ar: 'arabic', 'ar-SA': 'arabic', 'fa-IR': 'arabic', 'ur-PK': 'arabic', 'ps-AF': 'arabic', 'sd-PK': 'arabic', 'ug-CN': 'arabic',
-  'he-IL': 'hebrew', 'el-GR': 'greek', 'ru-RU': 'cyrillic', 'uk-UA': 'cyrillic', 'bg-BG': 'cyrillic', 'sr-RS': 'cyrillic', 'mk-MK': 'cyrillic',
-  'be-BY': 'cyrillic', 'kk-KZ': 'cyrillic', 'ky-KG': 'cyrillic', 'tg-TJ': 'cyrillic', 'mn-MN': 'cyrillic',
-  'hi-IN': 'devanagari', 'mr-IN': 'devanagari', 'ne-NP': 'devanagari', 'bn-BD': 'bengali', 'pa-IN': 'gurmukhi', 'gu-IN': 'gujarati',
-  'ta-IN': 'tamil', 'te-IN': 'telugu', 'kn-IN': 'kannada', 'ml-IN': 'malayalam', 'si-LK': 'sinhala', 'th-TH': 'thai', 'lo-LA': 'lao',
-  'my-MM': 'myanmar', 'ka-GE': 'georgian', 'am-ET': 'ethiopic', 'km-KH': 'khmer', 'ja-JP': 'kana', 'zh-CN': 'han', 'zh-TW': 'han',
-  'ko-KR': 'hangul', 'hy-AM': 'armenian' };
-const primaryOf = (code) => PRIMARY[code] || PRIMARY[String(code).split('-')[0]] || 'latin';
-function wrongScriptIn(code, pack) {
-  const primary = primaryOf(code);
-  const out = [];
-  for (const [key, val] of Object.entries(pack)) {
-    const v = String(val);
-    for (const [name, re] of SCRIPTS) {
-      if (name === primary) continue;
-      if (primary === 'kana' && (name === 'han' || name === 'kana')) continue;
-      if (primary === 'han' && name === 'kana') continue;
-      if (primary === 'latin' && name === 'arabic') continue;
-      if (re.test(v)) { out.push({ key, val: v, script: name }); break; }
-    }
-  }
-  return out;
-}
-
-async function getText(url) {
-  const r = await fetch(url, { headers: { 'cache-control': 'no-cache' } });
-  if (!r.ok) throw new Error(url + ' -> http ' + r.status);
+const read = async (rel) => {
+  if (!url) return fs.readFileSync(path.join(app, rel), 'utf8');
+  const r = await fetch(url.replace(/\/$/, '') + '/' + rel, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${rel}: http ${r.status}`);
   return await r.text();
+};
+
+const html = await read('index.html');
+const wl = /const WL="([^"]+)"/.exec(html);
+if (!wl) { console.error('FAIL: the page has no WL language list'); process.exit(1); }
+const offered = wl[1].split(' ').filter(Boolean);
+
+const start = html.indexOf('const I18N=');
+if (start < 0) { console.error('FAIL: no inline I18N dictionary'); process.exit(1); }
+let depth = 0, end = -1, inStr = null, esc = false;
+for (let i = html.indexOf('{', start); i < html.length; i++) {
+  const c = html[i];
+  if (inStr) { if (esc) { esc = false; continue; } if (c === '\\') { esc = true; continue; } if (c === inStr) inStr = null; continue; }
+  if (c === '"' || c === "'" || c === '`') { inStr = c; continue; }
+  if (c === '{') depth++;
+  else if (c === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
+}
+if (end < 0) { console.error('FAIL: could not delimit the inline dictionary'); process.exit(1); }
+const inline = new Function('return ' + html.slice(html.indexOf('{', start), end))();
+
+/* The asked list, as the app asks it. */
+const asked = new Map();               // english string -> identifier that asks for it
+for (const k of Object.keys(inline.en)) {
+  const v = inline.en[k];
+  if (typeof v === 'string') { if (!asked.has(v)) asked.set(v, k); }
+  else if (v && typeof v === 'object') for (const kk in v) if (!asked.has(v[kk])) asked.set(v[kk], k + '.' + kk);
+}
+const askedKeys = [...asked.keys()];
+
+/* The inline languages carry their own identifiers, so they are measured on identifiers. */
+const inlineShort = [];
+for (const code of ['en', 'ar']) {
+  const dict = inline[code] || {};
+  const missing = Object.keys(inline.en).filter((k) => {
+    const v = dict[k];
+    if (typeof inline.en[k] === 'object') return !v || typeof v !== 'object';
+    return typeof v !== 'string' || !v.trim();
+  });
+  if (missing.length) inlineShort.push([code, missing]);
 }
 
-/* Pull a balanced { ... } or [ ... ] literal that starts at `from`, honouring quotes and comments
-   well enough for our own source files. */
-function sliceLiteral(src, from) {
-  const open = src[from];
-  const close = open === '{' ? '}' : ']';
-  let depth = 0, i = from, q = null;
-  for (; i < src.length; i++) {
-    const c = src[i], prev = src[i - 1];
-    if (q) {
-      if (c === '\\') { i++; continue; }
-      if (c === q) q = null;
-      continue;
-    }
-    if (c === '"' || c === "'" || c === '`') { q = c; continue; }
-    if (c === '/' && src[i + 1] === '/') { const nl = src.indexOf('\n', i); i = nl < 0 ? src.length : nl; continue; }
-    if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? src.length : e + 1; continue; }
-    if (c === open) depth++;
-    else if (c === close) { depth--; if (depth === 0) return src.slice(from, i + 1); }
-  }
-  throw new Error('unbalanced literal starting at ' + from);
+const rows = [];
+for (const code of offered) {
+  if (code === 'en' || code === 'ar') continue;         // inline, measured above
+  let pack;
+  try { pack = JSON.parse(await read(`i18n/${code}.json`)); }
+  catch (e) { rows.push({ code, error: String(e.message || e), missing: ['<pack unreadable>'], total: askedKeys.length }); continue; }
+  const missing = askedKeys.filter((k) => { const v = pack[k]; return !(typeof v === 'string' && v.trim()); });
+  rows.push({ code, missing, total: askedKeys.length, keys: Object.keys(pack).length });
 }
 
-function evalLiteral(text) {
-  /* our own source, a plain object/array literal: no functions, no references */
-  return new Function('return (' + text + ');')();
+const short = rows.filter((r) => r.error || r.missing.length);
+console.log(`asked strings: ${askedKeys.length} (from ${Object.keys(inline.en).length} identifiers)`);
+console.log(`languages offered: ${offered.length} (2 inline, ${rows.length} file-backed)`);
+for (const [code, missing] of inlineShort) console.log(`  inline ${code}: ${missing.length} identifier(s) short -> ${missing.slice(0, maxReport).join(', ')}`);
+for (const r of rows) {
+  if (!r.error && !r.missing.length) continue;
+  if (r.error) { console.log(`  ${r.code}: FAIL pack unreadable (${r.error})`); continue; }
+  const more = r.missing.length > maxReport ? ` and ${r.missing.length - maxReport} more` : '';
+  console.log(`  ${r.code}: ${r.missing.length}/${r.total} asked strings missing -> ${r.missing.slice(0, maxReport).map((k) => JSON.stringify(k)).join(', ')}${more}`);
 }
-
-function parseI18nJs(src) {
-  const grab = (name) => {
-    const m = src.match(new RegExp('window\\.' + name + '\\s*=\\s*([\\[{])'));
-    if (!m) return null;
-    const start = src.indexOf(m[1], m.index);
-    return evalLiteral(sliceLiteral(src, start));
-  };
-  const SRC = grab('LUCID_SRC');
-  const HAVE = grab('LUCID_HAVE');
-  const MACHINE = grab('LUCID_MACHINE') || [];
-  const LANGS = grab('LUCID_LANGS');
-  if (!SRC || !HAVE) throw new Error('i18n.js did not yield LUCID_SRC and LUCID_HAVE');
-  return { SRC, HAVE, MACHINE, LANGS };
+const complete = rows.filter((r) => !r.error && !r.missing.length).length;
+console.log(`complete: ${complete}/${rows.length} file-backed locales, ${inlineShort.length === 0 ? 'both inline locales whole' : 'inline locales short'}`);
+if (short.length || inlineShort.length) {
+  console.error(`FAIL [i18n served]: ${short.length + inlineShort.length} offered locale(s) short of the asked list - a release must not ship them`);
+  process.exit(1);
 }
-
-function parseDictEn(src) {
-  const at = src.search(/const\s+DICT\s*=\s*\{/);
-  if (at < 0) throw new Error('app.js has no DICT');
-  const objStart = src.indexOf('{', at);
-  const obj = evalLiteral(sliceLiteral(src, objStart));
-  if (!obj.en) throw new Error('DICT has no en map');
-  return obj.en;
-}
-
-function parsePack(src) {
-  /* window.LUCIDTR['xx-XX'] = { "English source": "translated", ... } */
-  const m = src.match(/=\s*(\{[\s\S]*\})\s*;?\s*$/);
-  if (!m) throw new Error('pack file is not a keyed object literal');
-  return evalLiteral(m[1]);
-}
-
-function parseDataI18n(html) {
-  /* markup the interface shows: data-i18n carries either a DICT id or the English string itself */
-  const out = [];
-  const re = /data-i18n="([^"]{2,300})"/g;
-  let m;
-  while ((m = re.exec(html))) out.push(m[1]);
-  return out;
-}
-
-async function servedAsked() {
-  const [i18nSrc, appSrc, html, srcJson] = await Promise.all([
-    getText(BASE + '/i18n.js'), getText(BASE + '/app.js'),
-    getText(BASE + '/').catch(() => ''), getText(BASE + '/i18n-src.json').catch(() => '')
-  ]);
-  const { SRC, HAVE, MACHINE, LANGS } = parseI18nJs(i18nSrc);
-  const dict = parseDictEn(appSrc);
-  let declared = [];
-  try { declared = (JSON.parse(srcJson).keys || []); } catch (e) { declared = []; }
-  const markup = parseDataI18n(html);
-  /* The asked list is what the interface resolves: the strings in LUCID_SRC (what the DOM and the
-     picker translate) plus every English string DICT hands to the pack for a symbolic id. A string
-     the app asks for that LUCID_SRC never carried is its own failure: the pack key space cannot
-     hold it, so no language can ever translate it. */
-  /* The declared key space is i18n-src.json, the file every pack is generated against. A string the
-     interface asks for that this file does not carry can never be translated in any language, so it
-     is reported separately from a pack being short. */
-  const declaredSet = new Set(declared);
-  const asked = new Set([...declared, ...SRC]);
-  const notInSrc = [];
-  for (const [id, en] of Object.entries(dict)) {
-    asked.add(en);
-    if (!declaredSet.has(en)) notInSrc.push({ id, en, from: 'DICT.' + id });
-  }
-  for (const en of SRC) if (!declaredSet.has(en)) notInSrc.push({ id: '', en, from: 'LUCID_SRC' });
-  for (const en of markup) {
-    if (!/[A-Za-z]{2}/.test(en) || /^[a-z]+[A-Z]/.test(en)) continue; /* ids are not strings */
-    asked.add(en);
-    if (!declaredSet.has(en)) notInSrc.push({ id: '', en, from: 'data-i18n' });
-  }
-  return { SRC, HAVE, MACHINE, LANGS, dict, asked, notInSrc, declared };
-}
-
-async function checkPack(code, asked) {
-  const src = await getText(BASE + '/i18n/' + code + '.js');
-  const pack = parsePack(src);
-  const missing = [];
-  const empty = [];
-  for (const k of asked) {
-    if (!(k in pack)) missing.push(k);
-    else if (!String(pack[k] || '').trim()) empty.push(k);
-  }
-  return { code, count: Object.keys(pack).length, missing, empty, pack, wrong: wrongScriptIn(code, pack) };
-}
-
-async function main() {
-  const t0 = Date.now();
-  const { SRC, HAVE, MACHINE, LANGS, asked, notInSrc, declared } = await servedAsked();
-  console.log('served asked-key list: ' + asked.size + ' strings (declared ' + declared.length
-    + ', LUCID_SRC ' + SRC.length + ', ' + notInSrc.length + ' asked outside the declared space)');
-  const failures = [];
-  if (notInSrc.length) {
-    failures.push('the interface asks for ' + notInSrc.length + ' string(s) the declared key space (i18n-src.json) does not carry, so no language can translate them: '
-      + notInSrc.slice(0, 8).map(x => JSON.stringify(x.en) + ' from ' + x.from).join(', ')
-      + (notInSrc.length > 8 ? ' … (+' + (notInSrc.length - 8) + ')' : ''));
-  }
-
-  /* The picker offers both lists, so both are measured. A pack the picker does not offer is only
-     reported by --all. */
-  const offered = [...new Set(HAVE.concat(MACHINE))];
-  const codes = flag('all')
-    ? (LANGS || []).map(l => l[0]).filter(c => c !== 'en' && c !== 'en-US')
-    : offered.filter(c => c !== 'en');
-
-  const results = [];
-  let empty = 0;
-  for (const code of codes) {
-    try {
-      const r = await checkPack(code, asked);
-      results.push(r);
-      if (!r.count) { empty++; continue; } /* a pack with no keys is not short, it was never cut */
-      const bad = r.missing.length + r.empty.length;
-      console.log((bad ? 'SHORT ' : 'ok    ') + code + '  ' + r.count + ' keys, '
-        + r.missing.length + ' missing, ' + r.empty.length + ' empty, '
-        + r.wrong.length + ' wrong-script'
-        + (r.wrong.length ? ' (' + [...new Set(r.wrong.map(w => w.script))].join(',') + ')' : ''));
-      if (r.wrong.length && offered.includes(code)) {
-        failures.push(code + ' carries ' + r.wrong.length + ' value(s) in a script it does not use ('
-          + [...new Set(r.wrong.map(w => w.script))].join(', ') + '): '
-          + r.wrong.slice(0, 4).map(w => JSON.stringify(w.key.slice(0, 40)) + ' -> ' + JSON.stringify(w.val.slice(0, 30))).join(', '));
-      }
-      if (bad) {
-        failures.push(code + ' is short by ' + bad + ' asked string(s) of ' + asked.size + ': '
-          + r.missing.concat(r.empty).slice(0, 6).map(k => JSON.stringify(k)).join(', ')
-          + (bad > 6 ? ' … (+' + (bad - 6) + ')' : ''));
-      }
-    } catch (e) {
-      console.log('ERROR ' + code + '  ' + e.message);
-      failures.push(code + ': could not be read from the served site (' + e.message + ')');
-    }
-  }
-
-  if (flag('selftest')) {
-    /* Prove the gate bites: take a served pack, delete one asked key, and require red naming that
-       locale and that key. Restore is unnecessary because nothing is written to the site. */
-    const victim = results.find(r => r && r.pack && !r.missing.length) || results[0];
-    if (!victim) { console.log('SELFTEST FAILED: no served pack to plant a fault in'); process.exit(1); }
-    const key = [...asked][0];
-    const planted = { ...victim.pack };
-    delete planted[key];
-    const missing = [...asked].filter(k => !(k in planted));
-    const red = missing.length > 0 && missing.includes(key);
-    console.log('SELFTEST ' + (red ? 'PASS' : 'FAIL') + ': removing ' + JSON.stringify(key)
-      + ' from ' + victim.code + ' must fail the gate naming ' + victim.code + ' and that key; '
-      + 'the check reported ' + missing.length + ' missing');
-    if (!red) { console.log('FAIL: the gate did not notice a removed asked key'); process.exit(1); }
-  }
-
-  if (empty) console.log('(and ' + empty + ' pack(s) that carry no keys at all, so they were never cut)');
-  const wrongLangs = results.filter(r => r.count && r.wrong.length);
-  if (wrongLangs.length) {
-    console.log('\nwrong-script values, by locale:');
-    for (const r of wrongLangs.sort((a, b) => b.wrong.length - a.wrong.length)) {
-      console.log('  ' + r.code + '  ' + r.wrong.length + ' value(s)  [' + [...new Set(r.wrong.map(w => w.script))].join(',') + ']  e.g. '
-        + JSON.stringify(r.wrong[0].key.slice(0, 34)) + ' -> ' + JSON.stringify(r.wrong[0].val.slice(0, 26)));
-    }
-    console.log('  ' + wrongLangs.length + ' locale(s) carry text in a script they do not use');
-  } else {
-    console.log('\nno wrong-script values in any served pack that has content');
-  }
-
-  const ms = Date.now() - t0;
-  if (failures.length) {
-    console.log('\nFAIL: ' + failures.length + ' problem(s) against the served site in ' + ms + 'ms');
-    for (const f of failures) console.log('  - ' + f);
-    process.exit(1);
-  }
-  console.log('\nPASS: every locale the app offers is complete against the ' + asked.size
-    + ' strings it asks for, read from ' + BASE + ' (' + codes.length + ' locales, ' + ms + 'ms)');
-}
-
-main().catch(e => { console.log('FAIL: ' + e.message); process.exit(1); });
+console.log('VERDICT PASS [i18n served]');

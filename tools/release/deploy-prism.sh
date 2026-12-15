@@ -39,7 +39,7 @@ rm -rf "$OUT"
 node tools/release/stamp-build.mjs --src "$APP" --out "$OUT"
 node tools/release/page-integrity.mjs "$OUT" --require-stamp
 node tools/release/check-cache-version.mjs --pre "$APP"
-node tools/release/i18n_served_gate.mjs "$OUT" | tail -2
+node tools/release/i18n-served-gate.mjs "$OUT" | tail -2
 
 echo "== 3/6 deploy"
 npx --yes wrangler@3 pages deploy "$OUT" --project-name "$PROJECT" --branch main --commit-dirty=true | tail -3
