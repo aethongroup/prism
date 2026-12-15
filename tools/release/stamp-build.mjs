@@ -1,6 +1,14 @@
 #!/usr/bin/env node
 /* Stamp the served page with the build it belongs to.
  *
+ * NAME COLLISION, and it cost a wrong instruction on 2026-12-13: there is a second stamp-build.mjs in this
+ * repository - ferry/tools/stamp-build.mjs, on the ferry branch - which stamps FERRY's own id from FERRY's own
+ * tree and carries --print and --verify. This file is the shared tool for products whose page is served from a
+ * web directory, and it has --src, --out and --product and no --verify. A note that says "run stamp-build
+ * --verify" is therefore ambiguous, and the wrong reading is a usage refusal at best. If you are looking for a
+ * mode this file does not list in its usage line below, you are probably in the wrong file.
+ *
+ *
  * The point of <meta name="build"> is that anyone can ask a browser which build it is holding and get an
  * answer that came from the build, not from a release note. That only works if the value is written when
  * the build is made. A number typed into index.html drifts the first time someone bumps the service worker
@@ -13,29 +21,271 @@
  * Usage:
  *   node tools/release/stamp-build.mjs --src prism/desk-src/app --out /tmp/deploy
  *   node tools/release/stamp-build.mjs --src prism/desk-src/app          (stamps in place)
+ *   node tools/release/stamp-build.mjs --src <dir> --product <name>      (when the tree is not at its web.dir)
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { emitPacks } from '../i18n/pack_source.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
+if (argv.includes('--self-test')) process.exit(selfTest());
 const src = opt('--src');
 const out = opt('--out') || src;
-if (!src) { console.error('usage: stamp-build.mjs --src <app dir> [--out <dir>]'); process.exit(2); }
+if (!src) { console.error('usage: stamp-build.mjs --src <app dir> [--out <dir>] [--product <name>]'); process.exit(2); }
 
-const swPath = path.join(src, 'sw.js');
-if (!fs.existsSync(swPath)) { console.error(`FAIL [stamp-build]: no sw.js in ${src}, so there is no build id to read`); process.exit(1); }
-const sw = fs.readFileSync(swPath, 'utf8');
-const m = sw.match(/CACHE="prism-static-([^"]+)"/);
-if (!m) { console.error('FAIL [stamp-build]: sw.js carries no CACHE="prism-static-..." line'); process.exit(1); }
-const build = m[1];
+/* Which product's tree is this, and where does that product keep its build id?
+ *
+ * This tool used to answer both questions with PRISM: it derived a PRISM id and rewrote PRISM's
+ * `CACHE="prism-static-..."` line, whatever tree it was handed. Handed a CORTEX tree - whose service
+ * worker says `const CACHE = 'cortex-<id>'` - it found no line, and products.json's own note recorded
+ * the consequence: the fleet invariant could not stamp CORTEX at all, so CORTEX's content_addressed
+ * stayed false on a tree that could be re-derived, purely because this tool could not write its field.
+ * A shared tool that knows one product's shape is the same defect as five copies of a gate rule: it
+ * works exactly until the second product uses it.
+ *
+ * So the shape comes from products.json (web.dir to recognise the tree, web.build.file and
+ * web.build.regex to find and write the field), and a product with no entry stops the run with the
+ * entry it needs named - a no-op stamp is a payload that ships a cache name shared by every build,
+ * which is exactly the failure the stamp exists to prevent. */
+const toolsDir = path.dirname(new URL(import.meta.url).pathname);
+const products = JSON.parse(fs.readFileSync(path.join(toolsDir, 'products.json'), 'utf8'));
+const resolveProduct = (dir, flag) => {
+  if (flag) {
+    if (!products[flag]) { console.error(`FAIL [stamp-build]: --product ${flag} is not in products.json`); process.exit(1); }
+    return flag;
+  }
+  // Compared on the tail of the path, not on an absolute one: a caller may hand this a tree outside the
+  // repo (a staged payload, a checkout on another machine), and an absolute comparison would then match
+  // nothing and report "no product" for a tree that is one. The web.dir is the product's own path in the
+  // repo, so it is the tail that identifies it either way.
+  const flat = (x) => path.resolve(x).split(path.sep).join('/');
+  const want = flat(dir);
+  const hits = Object.keys(products).filter((p) => {
+    const wd = products[p] && products[p].web && products[p].web.dir;
+    if (!wd) return false;
+    const tail = '/' + String(wd).split(path.sep).join('/').replace(/^\.?\/+/, '');
+    return want === tail.slice(1) || want.endsWith(tail);
+  });
+  if (hits.length === 1) return hits[0];
+  console.error(hits.length === 0
+    ? `FAIL [stamp-build]: ${dir} matches no product's web.dir in products.json, so this tool has no field to read a build id from. Add the product's web.dir and web.build.file/regex, or pass --product <name> if the entry exists under another name.`
+    : `FAIL [stamp-build]: ${dir} matches more than one product in products.json (${hits.join(', ')}); pass --product <name>`);
+  process.exit(1);
+};
+const product = resolveProduct(src, opt('--product'));
+const spec = products[product].web && products[product].web.build;
+if (!spec || !spec.file || !spec.regex) {
+  console.error(`FAIL [stamp-build]: products.json has no web.build.file and web.build.regex for ${product}, so there is nothing here that knows where its build id lives. Add the entry: a shared tool that guesses one product's field stamps nothing on the next.`);
+  process.exit(1);
+}
+const buildFileSrc = path.join(src, spec.file);
+if (!fs.existsSync(buildFileSrc)) { console.error(`FAIL [stamp-build]: no ${spec.file} in ${src}, so there is no build id to read`); process.exit(1); }
+
+
+/* The rule the version check applies, in one function so --self-test drives the same code the run does: a
+ * fixture for a rule the production path never calls is not a fixture for the production path. */
+/* Who owns the number, in one function for the same reason versionVerdict is one: the run and the
+ * fixtures must drive the same code. A stamp that preserves whatever it finds cannot notice that the thing
+ * it preserves is behind - on 2026-12-13 the desk source said 2.2.40 while ident-web's stamp said 2.2.38,
+ * and the tool wrote 2.2.38. So the caller names the authority, or says the tree is the only place the
+ * number lives, and saying neither is a refusal rather than a silent preserve. */
+export function versionAuthority({ fromFlag, fromPath, authorityVersion, existingVersion, treeIsAuthority, acceptChange }) {
+  if (fromFlag && treeIsAuthority) {
+    return { code: 1, message: 'FAIL [stamp-build]: --version-from and --version-authority-is-this-tree contradict each other; name one authority, not two' };
+  }
+  if (!fromFlag && !treeIsAuthority) {
+    return { code: 1, message: `FAIL [stamp-build]: no version authority was named. This tool used to preserve whatever version.json already carried${existingVersion ? ` (${existingVersion} here)` : ''}, which cannot notice that the number is behind its own product. Pass --version-from <package.json> for a product whose number has an authority, or --version-authority-is-this-tree for a tree that is the only place the number lives. Nothing was written.` };
+  }
+  if (treeIsAuthority) return { code: 0, message: 'the tree is the only place this number lives; preserving it' };
+  if (!authorityVersion) {
+    return { code: 1, message: `FAIL [stamp-build]: --version-from ${fromPath} carries no version field, so there is no authority to take the number from` };
+  }
+  /* A placeholder is not an advertised number. PRISM's tree carries "unstamped" until a deploy writes the
+   * real one, and refusing to replace it would stop every first stamp of every tree - the refusal exists
+   * for a number that people are reading, not for a marker that says there is none yet. */
+  const advertised = existingVersion && /^\d+\.\d+\.\d+$/.test(String(existingVersion));
+  if (advertised && existingVersion !== authorityVersion && !acceptChange) {
+    return { code: 1, message: `FAIL [stamp-build]: the stamp says ${existingVersion} and the authority ${fromPath} says ${authorityVersion}. That is a change of the advertised number, so it is refused rather than written: pass --accept-version-change once you mean it, or fix whichever of the two is wrong. Nothing was written.` };
+  }
+  return { code: 0, message: existingVersion && existingVersion !== authorityVersion ? `the stamp said ${existingVersion} and the authority ${fromPath} says ${authorityVersion}; writing the authority's number` : `the number comes from ${fromPath}: ${authorityVersion}` };
+}
+
+export function versionVerdict(treeVersion, servedVersion, versionPath) {
+  const semver = (v) => (/^\d+\.\d+\.\d+$/.test(String(v || '')) ? String(v).split('.').map(Number) : null);
+  const served = semver(servedVersion);
+  if (!served) return { code: 1, message: `FAIL [stamp-build]: --served-version ${JSON.stringify(servedVersion)} is not x.y.z` };
+  if (!treeVersion) return { code: 0, message: `no version in the tree to compare with the served ${servedVersion}; this writes null and the payload pack fills it` };
+  const mine = semver(treeVersion);
+  if (!mine) return { code: 1, message: `FAIL [stamp-build]: the tree's version.json carries ${JSON.stringify(treeVersion)}, which is not x.y.z` };
+  const behind = mine[0] < served[0] || (mine[0] === served[0] && (mine[1] < served[1] || (mine[1] === served[1] && mine[2] < served[2])));
+  if (behind) {
+    return { code: 1, message: `FAIL [stamp-build]: the tree's version.json says ${treeVersion} and the site serves ${servedVersion}. Writing ${treeVersion} would move the advertised version backwards, so nothing was written. Put ${servedVersion} in ${versionPath} first - that is the tree catching up with what is live - then stamp.` };
+  }
+  return { code: 0, message: `version ${treeVersion} is not behind the served ${servedVersion}` };
+}
+
+function selfTest() {
+  const cases = [
+    // (label, tree, served, want_code)
+    ['a tree behind the site', '1.10.17', '1.10.18', 1],
+    ['a tree level with the site', '1.10.18', '1.10.18', 0],
+    ['a tree ahead of the site', '1.10.19', '1.10.18', 0],
+    ['a major bump ahead', '2.0.0', '1.99.99', 0],
+    ['a major bump behind', '1.99.99', '2.0.0', 1],
+    ['no version in the tree', null, '1.10.18', 0],
+    ['a served version that is not x.y.z', '1.10.18', 'nightly', 1],
+    ['a tree version that is not x.y.z', '1.10', '1.10.18', 1],
+  ];
+  let bad = 0;
+  for (const [label, tree, served, want] of cases) {
+    const got = versionVerdict(tree, served, 'lucid-web/version.json');
+    if (got.code !== want) { console.log(`FAIL: ${label} returned ${got.code}, expected ${want} (${got.message})`); bad = 1; continue; }
+    if (want === 1 && !/backwards|not x\.y\.z/.test(got.message)) { console.log(`FAIL: ${label} refused without saying why (${got.message})`); bad = 1; continue; }
+    console.log(`PASS ${label} -> ${got.code}`);
+  }
+  /* The authority fixtures. The first is the defect itself: on 2026-12-13 the tree's stamp said 2.2.38,
+   * the desk source said 2.2.40, and the tool preserved 2.2.38 because nobody had told it who owned the
+   * number. A run that names no authority now refuses instead of preserving. */
+  const authCases = [
+    ['no authority named refuses and names the number it would have preserved',
+      { fromFlag: false, fromPath: null, authorityVersion: null, existingVersion: '2.2.38', treeIsAuthority: false, acceptChange: false }, 1, /no version authority was named.*2\.2\.38/],
+    ['the tree as the only authority preserves, when it is said out loud',
+      { fromFlag: false, fromPath: null, authorityVersion: null, existingVersion: '2.2.38', treeIsAuthority: true, acceptChange: false }, 0, /preserving/],
+    ['an authority that disagrees with the stamp refuses and names both',
+      { fromFlag: true, fromPath: 'sentrix-desk-src/package.json', authorityVersion: '2.2.40', existingVersion: '2.2.38', treeIsAuthority: false, acceptChange: false }, 1, /stamp says 2\.2\.38.*sentrix-desk-src\/package\.json says 2\.2\.40/],
+    ['the same disagreement is written once the change is accepted',
+      { fromFlag: true, fromPath: 'sentrix-desk-src/package.json', authorityVersion: '2.2.40', existingVersion: '2.2.38', treeIsAuthority: false, acceptChange: true }, 0, /writing the authority's number/],
+    ['a placeholder in the tree is replaced without asking',
+      { fromFlag: true, fromPath: 'prism/desk-src/package.json', authorityVersion: '1.0.126', existingVersion: 'unstamped', treeIsAuthority: false, acceptChange: false }, 0, /writing the authority's number/],
+    ['an authority that agrees writes quietly',
+      { fromFlag: true, fromPath: 'sentrix-desk-src/package.json', authorityVersion: '2.2.40', existingVersion: '2.2.40', treeIsAuthority: false, acceptChange: false }, 0, /the number comes from/],
+    ['an authority with no number refuses rather than writing null',
+      { fromFlag: true, fromPath: 'sentrix-desk-src/package.json', authorityVersion: null, existingVersion: '2.2.40', treeIsAuthority: false, acceptChange: false }, 1, /carries no version field/],
+    ['two authorities named at once refuse',
+      { fromFlag: true, fromPath: 'p.json', authorityVersion: '2.2.40', existingVersion: '2.2.40', treeIsAuthority: true, acceptChange: false }, 1, /contradict each other/],
+  ];
+  const authorityFailures = [];
+  for (const [label, args, want, re] of authCases) {
+    const got = versionAuthority(args);
+    if (got.code !== want) { authorityFailures.push(`${label} returned ${got.code}, expected ${want} (${got.message})`); continue; }
+    if (!re.test(got.message)) { authorityFailures.push(`${label} refused without naming what it saw (${got.message})`); continue; }
+    console.log(`PASS ${label} -> ${got.code}`);
+  }
+  for (const f of authorityFailures) { console.log(`FAIL: ${f}`); bad = 1; }
+  if (bad) return 1;
+  console.log('stamp-build self-test: a tree behind the site refuses and names the file, level and ahead pass, a version that cannot be ordered refuses, and the version authority is named rather than guessed - 8 version cases and 8 authority cases');
+  return 0;
+}
 
 if (out !== src) fs.cpSync(src, out, { recursive: true });
+
+/* The version check runs before any stamp is written. It used to sit after the page was stamped, so a
+ * refusal printed "nothing was written" over a tree whose page had already been rewritten - a message that
+ * was false in the one case it existed for. */
+let productVersion = null;
+try {
+  const prev = JSON.parse(fs.readFileSync(path.join(out, 'version.json'), 'utf8'));
+  if (prev && typeof prev.version === 'string' && prev.version) productVersion = prev.version;
+} catch (e) { /* no previous version.json, or not JSON: null is the honest answer */ }
+
+/* Where the number comes from, when a caller names it. This tool preserves the version already in the
+ * tree, which is right for a tree that is the only place the number lives - and wrong for a product
+ * whose number has an authority elsewhere. IDENT's does: sentrix-desk-src/package.json is what ships,
+ * and the APK guard says so in as many words ("the store build carries the product's number: bump the
+ * tree, commit it, then release"). On 2026-12-13 the desk source said 2.2.40 and this tool wrote
+ * 2.2.38, because 2.2.38 was what the tree already carried: a preserve tool cannot notice that the
+ * thing it preserves is behind. So a caller can name the source, and the number it writes is that
+ * one - still refusing to move backwards when --served-version says what the site serves. */
+const versionFrom = opt('--version-from');
+const treeIsAuthority = argv.includes('--version-authority-is-this-tree');
+const acceptChange = argv.includes('--accept-version-change');
+let authorityVersion = null;
+if (versionFrom) {
+  try { authorityVersion = JSON.parse(fs.readFileSync(versionFrom, 'utf8')).version || null; }
+  catch (e) { console.error(`FAIL [stamp-build]: --version-from ${versionFrom} could not be read (${e.code || e.message}), so there is no authority to take the number from. Nothing was written.`); process.exit(1); }
+}
+/* Decided before anything is written: a refusal that comes after the page has been rewritten says
+ * "nothing was written" over a tree that has already changed, and this file's history has one of those. */
+const authority = versionAuthority({ fromFlag: !!versionFrom, fromPath: versionFrom, authorityVersion, existingVersion: productVersion, treeIsAuthority, acceptChange });
+if (authority.code !== 0) { console.error(authority.message); process.exit(1); }
+console.log(authority.message);
+if (versionFrom && authorityVersion) productVersion = authorityVersion;
+
+/* The version this tool preserves is the one already in the tree, and a tree can be behind the site it
+ * deploys to. On 12 Dec LUCID's tree carried 1.10.17 while the site served 1.10.18, so a person following a
+ * FIX line that named this stamper would have written 1.10.17 into version.json and moved the advertised
+ * version backwards - through the tool that exists to prevent exactly that. So the caller can say what the
+ * site serves, and a version that would go backwards refuses instead of writing. Without that argument the
+ * run says it did not compare, because silence here reads as agreement. */
+const servedVersion = opt('--served-version');
+if (servedVersion) {
+  const v = versionVerdict(productVersion, servedVersion, path.join(out, 'version.json'));
+  if (v.code !== 0) { console.error(v.message); process.exit(1); }
+  console.log(v.message);
+} else {
+  console.log('note: --served-version was not given, so the version this writes was not compared with what the site serves');
+}
+
+/* When products.json says this product's id is content-addressed - PRISM's is - the id is a hash of the
+ * tree's own bytes, written here rather than read from a constant someone typed. That is what makes two
+ * different builds unable to carry the same id: change one page file and the id moves, so a cache keyed on
+ * it cannot serve yesterday's page under today's name. The derivation blanks the field it is about to
+ * write, so the id does not depend on itself and stamping twice leaves the same id and the same bytes. */
+/* The packs are generated before the id is derived, because they are part of the tree the id names: a
+ * derivation that ran first would hash a tree that did not yet hold its own packs, and the second stamp
+ * would disagree with the first. */
+const prodCfg = (JSON.parse(fs.readFileSync(path.join(toolsDir, 'products.json'), 'utf8')) || {})[product] || {};
+const specEmitPackScripts = !(prodCfg.web && prodCfg.web.emit_pack_scripts === false);
+/* A product whose page loads i18n/<code>.json (products.json emit_pack_scripts: false) must not have .js
+ * packs written into its tree: running this stamper over FORGE's source tree put 98 untracked .js files
+ * there, one commit away from being committed. The emission is skipped for those products outright. */
+if (specEmitPackScripts) { emitPacks(out); } else { console.log('locale packs: this product loads the .json form, so no .js pack was generated'); }
+const buildFilePath = path.join(out, spec.file);
+const specRe = new RegExp(spec.regex);
+if (spec.content_addressed) {
+  // The output directory is not a git tree, and it must not pretend to be one: the bytes hashed are the
+  // output's, and the list of files that belong in the build comes from the source tree's git. Without
+  // this the derivation refuses on the very directory the stamp just wrote (PRISM deploy 49161849435).
+  const derived = execFileSync('python3', [path.join(toolsDir, 'build-id.py'), product, '--from-tree', out, '--file-list-from', src], { encoding: 'utf8' }).trim();
+  /* The shape comes from the product's declaration when it has one: eon publishes 8 hex, every other product
+     7, and a reader that types 7 into itself refuses eon's correct id as "not a content id" (measured on
+     13 December 2026, the first time this stamper was run over eon's tree). */
+  const idPattern = new RegExp((spec && ((spec.fingerprint && spec.fingerprint.id_pattern) || spec.id_pattern)) || '^v[0-9a-f]{7}$');
+  if (!idPattern.test(derived)) { console.error(`FAIL [stamp-build]: the derived id ${JSON.stringify(derived)} is not a content id (expected ${idPattern})`); process.exit(1); }
+  const before = fs.readFileSync(buildFilePath, 'utf8');
+  const hit = before.match(specRe);
+  if (!hit) { console.error(`FAIL [stamp-build]: ${spec.file} carries no line matching ${spec.regex} (products.json, ${product}) to write the derived id into`); process.exit(1); }
+  const after = before.replace(hit[0], hit[0].replace(hit[1], derived));
+  if (!after.includes(derived)) { console.error(`FAIL [stamp-build]: writing ${derived} into ${spec.file} did not put it there`); process.exit(1); }
+  fs.writeFileSync(buildFilePath, after);
+  console.log(`the id is the tree's own bytes: ${derived}`);
+}
+const stampedFile = fs.readFileSync(buildFilePath, 'utf8');
+const m = stampedFile.match(specRe);
+if (!m) { console.error(`FAIL [stamp-build]: ${spec.file} carries no line matching ${spec.regex} (products.json, ${product})`); process.exit(1); }
+const build = m[1];
+/* The packs' .js are generated here, not tracked. The page loads i18n/<code>.js as a script tag and
+ * keeps the .json as its fetch fallback, so the two used to be hand-maintained copies that drifted:
+ * a fix written into one of them reached half the readers. Generating at the moment the payload is
+ * made is what keeps the thing that ships identical to the thing the gates read. */
+/* (the packs were emitted above, before the id was derived) */
 const page = path.join(out, 'index.html');
 const html = fs.readFileSync(page, 'utf8');
 const re = /<meta name="build" content="[^"]*">/;
 if (!re.test(html)) { console.error('FAIL [stamp-build]: index.html carries no <meta name="build" content="..."> to stamp'); process.exit(1); }
-const stamped = html.replace(re, `<meta name="build" content="${build}">`);
+let stamped = html.replace(re, `<meta name="build" content="${build}">`);
+/* Every other meta whose name ends in -build is a second copy of the same number, and leaving one behind is
+ * how a gate goes red and stays red after the documented fix runs. LUCID's page carries
+ * <meta name="lucid-build">, which tools/release/build-stamp-gate.mjs compares against this one; the stamper
+ * did not write it, so the gate reported a disagreement no run of the stamper could clear. Any *-build meta
+ * that exists is stamped here, and the names are printed so the next one is visible rather than assumed. */
+const extra = [...stamped.matchAll(/<meta name="([A-Za-z0-9_-]+-build)" content="[^"]*">/g)].map((m) => m[1]);
+for (const name of extra) {
+  stamped = stamped.replace(new RegExp(`<meta name="${name}" content="[^"]*">`), `<meta name="${name}" content="${build}">`);
+}
+if (extra.length) console.log(`also stamped ${extra.map((n) => `<meta name="${n}">`).join(', ')} from the same build id`);
 fs.writeFileSync(page, stamped);
 
 /* Prove it took, and that it is the only stamp in the file. */
@@ -46,3 +296,97 @@ if (found.length !== 1 || found[0] !== build) {
 }
 const bytes = Buffer.byteLength(stamped);
 console.log(`stamped ${page} with build ${build} (${bytes} bytes, sha256 ${(await import('node:crypto')).createHash('sha256').update(stamped).digest('hex')})`);
+
+/* /version.json, written from the same build id as the page stamp and the cache name.
+ *
+ * A drift check needs a machine-readable answer. Without this file the site's own fallback serves
+ * index.html for /version.json: a 200 with 640 KB of HTML, which reads as a hit and parses as nothing.
+ * The build id comes from the service worker's cache name, the same source the meta stamp uses, so the
+ * two can never be written from different numbers. */
+/* The product version comes from package.json next to the app tree (prism/desk-src/package.json), the same
+ * file the desktop and Android builds are held to, so every platform reports one number and nobody types
+ * it here. A tree with no readable semver fails the build rather than publishing a null. */
+/* The app version is NOT the page stamper's business. It belongs to the payload pack, which is the only
+ * thing that knows what version it is packing, and make-payload writes it into this file. The stamper owns
+ * the page's content id. Asking the page's package.json for a version failed FORGE outright - the page repo
+ * carries no version, because the version belongs to the app - and the answer is not to invent one here.
+ * An existing `version` field is preserved untouched; a missing one is written as null, not demanded. */
+/* The commit these bytes were built from. A content id is a hash, so it carries no order: publish time
+ * says which deploy came last, not which tree is newer, and a cut that wraps an older tree would then
+ * become latest by being pushed last. The commit is the only thing that can answer "is this newer than
+ * what is published", so a build that cannot name it fails here instead of publishing a row nothing can
+ * order. */
+let buildCommit = '';
+try { buildCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch (e) { /* reported below */ }
+if (!/^[0-9a-f]{40}$/.test(buildCommit)) {
+  console.error(`FAIL [stamp-build]: could not read the commit these bytes were built from (got ${JSON.stringify(buildCommit)}), so a later deploy could not tell whether it moves the site forward`);
+  process.exit(1);
+}
+/* The second half of the identity: the files the host reads as configuration (_worker.js, _routes.json,
+ * _redirects, _headers). build-id.py leaves them out of the content id on purpose - Pages never serves
+ * _headers, so a tree pulled back from the live site cannot contain it and the round trip could never
+ * pass - but they still ship, and a change to the worker alone moves what the site does without moving
+ * the id. So the identity is the pair, and the guard keys on both. Same definition as the id: this calls
+ * build-id.py rather than hashing here, so there is one implementation and not two. */
+const server = execFileSync('python3', [path.join(toolsDir, 'build-id.py'), product, '--server-of', out, '--file-list-from', src], { encoding: 'utf8' }).trim();
+if (!/^(v[0-9a-f]{7}|none)$/.test(server)) { console.error(`FAIL [stamp-build]: the server id ${JSON.stringify(server)} is neither a content id nor "none"`); process.exit(1); }
+/* The definition the id came from, written beside it. A derivation is only comparable with another id
+ * produced by the same definition, and 0e8a4b68 changed it on 2026-12-09 - so an id with no definition
+ * recorded cannot be checked against a fresh derivation. The number comes from build-id.py, not from a
+ * copy here: one definition, in one file. */
+const idDef = execFileSync('python3', [path.join(toolsDir, 'build-id.py'), product, '--current-def'], { encoding: 'utf8' }).trim();
+if (!/^[0-9]+$/.test(idDef)) { console.error(`FAIL [stamp-build]: build-id.py reported the id definition as ${JSON.stringify(idDef)}, which is not a number`); process.exit(1); }
+/* The field that records the source commit is called source_commit, not commit, and the build id is the
+ * only identity in this file. Two builds of one payload record different source commits, so a reader who
+ * took the old name for identity concluded two different payloads had been served (the store lane hit
+ * exactly that on v0f12550). The writer refuses to emit the old name so the next product cannot
+ * reintroduce it by copying this template. */
+const version = { product, build, version: productVersion, source_commit: buildCommit, server, id_def: Number(idDef) };
+if ('commit' in version) { console.error('FAIL [stamp-build]: version.json would carry a field called commit; the source commit is recorded as source_commit and the build id is the identity'); process.exit(1); }
+const versionPath = path.join(out, 'version.json');
+fs.writeFileSync(versionPath, JSON.stringify(version, null, 2) + '\n');
+
+/* Every carrier of the id this tool did not write, named before anything is called done. Measured 2026-12-14:
+ * CORTEX's manifest-files.json carries a "build" field, this stamper wrote sw.js, index.html and version.json,
+ * and left the manifest holding the previous id - so a tree left here had one carrier disagreeing, and the
+ * guard at the deploy refused a tree that the documented fix could not clear. A restamp that fixes the first
+ * thing it can see and leaves the rest is the same defect as a check that reports one red and hides three.
+ * So it names every carrier it could not re-derive and fails, rather than leaving them to be found later. */
+const owned = new Set([path.resolve(buildFilePath), path.resolve(page), path.resolve(versionPath)]);
+const strays = [];
+const scan = (dir) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 'node_modules' && !e.name.startsWith('.')) scan(p); continue; }
+    if (owned.has(path.resolve(p))) continue;
+    if (!/\.(json|html|js|mjs)$/.test(e.name)) continue;
+    const txt = fs.readFileSync(p, 'utf8');
+    const mm = txt.match(/"build"\s*:\s*"([^"]+)"|<meta name="build" content="([^"]+)"/);
+    // A carrier already holding this id is not a stray: it agrees, and the stamper has nothing to re-derive.
+    const val = mm ? (mm[1] || mm[2]) : null;
+    /* Only a value shaped like an id is a carrier. Two false positives, both measured on 2026-12-14:
+     * ident-web/build.mjs writes JSON with a build field, so it contains this scan's own pattern as source
+     * text and the scan read the pattern back as a carrier holding "[^"; and eon's i18n/af.js holds a
+     * translation whose key is "build" and whose value is the untranslated word "build", so it was read as
+     * a carrier holding "build". Both sent the next person to a file that carries no id. The shape is the
+     * product's own id_pattern from products.json - the same one the derivation writes - so a carrier that
+     * really holds a stale id is still named, and a file that merely mentions the word is not. */
+    const idShape = new RegExp((spec && ((spec.fingerprint && spec.fingerprint.id_pattern) || spec.id_pattern)) || '^v[0-9a-f]{7}$');
+    if (val && !idShape.test(val)) continue;
+    if (val && val !== build) strays.push([path.relative(out, p), val]);
+  }
+};
+scan(out);
+if (strays.length) {
+  for (const [rel, val] of strays) {
+    console.error(`FAIL [stamp-build]: ${rel} carries build ${val} and this tool cannot re-derive it, so the tree would leave here with two carriers disagreeing`);
+  }
+  console.error(`FAIL [stamp-build]: ${strays.length} carrier(s) this stamper does not write carry a build id. Run the product's own build for them, or teach this tool to write them; nothing here is left to be discovered at a deploy.`);
+  process.exit(1);
+}
+const reread = JSON.parse(fs.readFileSync(versionPath, 'utf8'));
+if (reread.build !== build || reread.product !== product || reread.version !== productVersion || reread.source_commit !== buildCommit || reread.server !== server || reread.id_def !== Number(idDef) || 'commit' in reread) {
+  console.error(`FAIL [stamp-build]: version.json reads ${JSON.stringify(reread)}, expected build ${build}`);
+  process.exit(1);
+}
+console.log(`wrote ${versionPath} with build ${build}, server ${server}, version ${productVersion === null ? 'none (the payload pack writes it)' : productVersion}, id definition ${idDef}`);
