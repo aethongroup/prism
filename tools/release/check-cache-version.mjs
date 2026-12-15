@@ -13,7 +13,14 @@
  *                 The build id is checked against the served sw.js; the fingerprint against the served
  *                 page, worker and one pack. Checking the version with a fingerprint, or the bytes with a
  *                 version, gives a confident wrong answer to whichever question was actually asked.
- * Usage: node tools/release/check-cache-version.mjs --pre|--post <built-dir> [live-base-url] */
+ * Usage: node tools/release/check-cache-version.mjs --pre|--post <built-dir> [live-base-url]
+ *
+ * WHY THIS ONE STILL LOADS THE DEPLOYED SITE, when the other gates were moved to a local server: the
+ * question here is what the edge serves after a deploy - which version is live, and whether the bytes a
+ * phone fetches are the bytes that were built. A local server answers both out of the directory it was
+ * pointed at, so it would pass by construction and the check would stop existing. Do not convert it: the
+ * handful of fetches per run is the price of the only gate that can catch a deploy that published nothing.
+ * (Same reasoning for health-gate, mirror-live, verify-site, assert-published and verify-published.) */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
@@ -30,7 +37,13 @@ const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const builtSw = fs.readFileSync(`${dir}/sw.js`, 'utf8');
 const mine = pick(builtSw);
 if (!mine) { console.error('FAIL: no CACHE constant in the built sw.js'); process.exit(1); }
-const num = (v) => Number((String(v).match(/(\d+)$/) || [])[1] || NaN);
+/* A counter id is a bare number after the v (v272). A content id is a hash (v147e584), and a hash has no
+ * order: reading its trailing digits as a number is how v147e584 became "584" against live "8733" and a
+ * legitimate deploy was refused as a rollback. Only a bare-number id is compared as a number. */
+const num = (v) => {
+  const tail = (String(v).match(/v([0-9a-z]+)$/) || [])[1] || '';
+  return /^\d+$/.test(tail) ? Number(tail) : NaN;
+};
 
 const get = async (path) => {
   const r = await fetch(`${base}${path}`, { cache: 'no-store' });
@@ -43,8 +56,12 @@ if (mode === '--pre') {
   try { live = pick((await get('/sw.js')).toString('utf8')); }
   catch (e) { console.log(`note: live sw.js unreadable (${e.message}); only checking that a version is set`); }
   if (live === mine) { console.error(`FAIL: the build ships ${mine}, which is already live - the CACHE constant was not bumped`); process.exit(1); }
-  if (live && !(num(mine) > num(live))) { console.error(`FAIL: the build ships ${mine} but live is ${live}; a deploy must move forward`); process.exit(1); }
-  console.log(`ok pre: ${mine} replaces live ${live ?? '(unknown)'}`);
+  /* A content id is a hash, so it has no order and "forward" cannot be asked of it: what a deploy must not
+   * do is keep the live cache name, which the line above already refuses. The numeric comparison stays for a
+   * counter, where a lower number is a rollback and worth failing. */
+  const bothNumbers = Number.isFinite(num(mine)) && Number.isFinite(num(live));
+  if (live && bothNumbers && !(num(mine) > num(live))) { console.error(`FAIL: the build ships ${mine} but live is ${live}; a deploy must move forward`); process.exit(1); }
+  console.log(`ok pre: ${mine} replaces live ${live ?? '(unknown)'}${live && !bothNumbers ? ' (content ids: a different id is the move)' : ''}`);
 } else {
   let ok = true;
   const liveSw = (await get('/sw.js')).toString('utf8');
