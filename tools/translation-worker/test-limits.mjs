@@ -74,19 +74,29 @@ __test_reset();
     last.status === 429 && b.error === 'rate_limited' && b.limit_requests === 400, 'status=' + last.status + ' body=' + JSON.stringify(b));
 }
 
-// 5. the day's ceiling refuses with its own code, and before the IP cap is what stops it
+// 5. the day's ceiling refuses with its own code, and before the IP cap is what stops it.
+//
+// This used to run exactly nine requests and call the ninth the trip, which was true only while one
+// 25-cell instruct call was charged 500 neurons. The per-cell cost was re-derived from the measured
+// ai_spend rows on 2026-12-14 and dropped to about 12, so nine calls no longer reach the 4,000 ceiling
+// and this case has been red on main since - a stale assertion, not a broken cap. It now asks until the
+// route refuses, so the number of calls is derived from whatever the constant is today, and what is
+// asserted is the shape of the refusal rather than the count that produced it.
 __test_reset();
 {
   const strings = Array.from({ length: 25 }, (_, i) => 'Label ' + i);
   let last, statuses = [];
-  for (let i = 0; i < 9; i++) {
-    last = await worker.fetch(post('/translate-instruct', { source: 'en', target: 'fr', strings }, '10.0.1.' + i), ENV(false));
+  for (let i = 0; i < 60; i++) {
+    last = await worker.fetch(post('/translate-instruct', { source: 'en', target: 'fr', strings }, '10.0.1.' + (i % 250)), ENV(false));
     statuses.push(last.status);
+    if (last.status !== 200) break;
   }
   const b = await last.json();
-  ok('the day cap trips on the 9th 500-neuron request and says so with its own code',
+  ok('the day cap trips, and says so with its own code and its own ceiling',
     last.status === 429 && b.error === 'daily_cap_reached' && b.cap_neurons === 4000,
-    'statuses=' + statuses.join(',') + ' body=' + JSON.stringify(b));
+    'requests=' + statuses.length + ' statuses=' + statuses.join(',') + ' body=' + JSON.stringify(b));
+  ok('and it does not trip on the first call - the cap is a ceiling, not a wall',
+    statuses.length > 1 && statuses[0] === 200, 'requests=' + statuses.length);
 }
 
 // 6. an ordinary request still goes through

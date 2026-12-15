@@ -690,15 +690,29 @@ async function handle(request, env) {
     }
     if (url.pathname === "/spend") {
       /* For a call site outside this worker that spends the same allowance: it says what it spent and
-         who it was. The row is the point; the answer is only that the row was written. */
+         who it was. The row is the point; the answer is only that the row was written.
+
+         It is also the one route here that reaches the dataset without a model in front of it, and until
+         2026-12-15 it took a body from anyone: a POST with no credential and no product wrote a row into
+         the dataset every per-product quota report reads, so the report could be filled by a stranger and
+         a row could be booked under nothing. The caller now proves it holds the deployment's SPEND_TOKEN,
+         and the body has to name the product it spent for. Both refusals say which thing was missing:
+         401 names the header, 400 names the field. With no token configured the route refuses rather than
+         falling open, because a guard that is only a guard when someone remembers to set a secret is not
+         a guard. */
       if (request.method !== "POST") return json({ error: "method_not_allowed", use: "POST /spend" }, 405);
+      const want = String(env.SPEND_TOKEN || "");
+      const got = String(request.headers.get("x-spend-token") || "");
+      if (!want || got !== want) return json({ error: "unauthorized", detail: "POST /spend requires the x-spend-token header" }, 401);
       let b;
       try {
         b = await request.json();
       } catch (e) {
         return json({ error: "bad_json" }, 400);
       }
-      spendPoint(env, b.product, b.model, b.route, b.neurons);
+      const spentFor = typeof b.product === "string" ? b.product.trim() : "";
+      if (!spentFor) return json({ error: "product_required", detail: "the body must name the product that spent, or the row cannot be attributed" }, 400);
+      spendPoint(env, spentFor, b.model, b.route, b.neurons);
       return json({ ok: true });
     }
     if (url.pathname === "/health") {

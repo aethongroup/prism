@@ -7,8 +7,11 @@
  * index and blob1 the product, blob2 the model, blob3 the route, double1 the neurons - is asserted here
  * rather than described in a README.
  *
- * The two ways this goes wrong are both covered: a route that refuses POST, and a deploy that loses the
- * SPEND_ANALYTICS binding, which must not fail the caller and must not pretend it wrote anything.
+ * The ways this goes wrong are all covered: a route that refuses POST, a deploy that loses the
+ * SPEND_ANALYTICS binding (which must not fail the caller and must not pretend it wrote anything), and
+ * since 2026-12-15 the two refusals that keep the dataset honest - a caller with no credential and a
+ * body that names no product. Both were open once: a stranger could fill the dataset every per-product
+ * quota report reads, and a row could be booked under nothing.
  *
  * Usage: node tools/translation-worker/test-spend.mjs
  * Exit: 0 the rows are written as specified, 1 they are not.
@@ -20,17 +23,23 @@ const ok = (name, cond, detail) => {
   if (cond) { console.log('  ok  ' + name); } else { console.log('  FAIL ' + name + (detail ? ': ' + detail : '')); fails.push(name); }
 };
 
+const TOKEN = 'test-spend-token';
+
 function envWithSink() {
   const rows = [];
-  return { rows, env: { SPEND_ANALYTICS: { writeDataPoint: (d) => rows.push(d) } } };
+  return { rows, env: { SPEND_TOKEN: TOKEN, SPEND_ANALYTICS: { writeDataPoint: (d) => rows.push(d) } } };
 }
 
-const post = (path, body, method = 'POST') =>
-  new Request('https://datum-tr.example' + path, {
+// token defaults to the deployment's own; pass null to send no header, or a string to send a wrong one.
+const post = (path, body, method = 'POST', token = TOKEN) => {
+  const headers = { 'content-type': 'application/json' };
+  if (token) headers['x-spend-token'] = token;
+  return new Request('https://datum-tr.example' + path, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers,
     body: method === 'POST' ? JSON.stringify(body) : undefined,
   });
+};
 
 // 1. a spend POST writes one row, in the shape the dataset reads
 {
@@ -46,11 +55,33 @@ const post = (path, body, method = 'POST') =>
   ok('the neurons are double1, as given', d.doubles && d.doubles[0] === 1.6767, JSON.stringify(d.doubles));
 }
 
-// 2. a caller that names no product is booked as unknown, not dropped
+// 2. a caller that names no product is refused, and writes nothing.
+//    This used to be booked as "unknown" - a row no per-product report can attribute, which is the state
+//    the route exists to end. A row with no product in it is worse than no row: it looks like spend.
 {
   const { rows, env } = envWithSink();
-  await worker.fetch(post('/spend', { model: 'x', route: 'translate', neurons: 1 }), env);
-  ok('a row with no product is written as "unknown"', rows.length === 1 && rows[0].blobs[0] === 'unknown', JSON.stringify(rows[0] && rows[0].blobs));
+  const res = await worker.fetch(post('/spend', { model: 'x', route: 'translate', neurons: 1 }), env);
+  const body = await res.json();
+  ok('a body that names no product is refused with 400 product_required', res.status === 400 && body.error === 'product_required', JSON.stringify(body));
+  ok('a refused body writes no row', rows.length === 0, 'rows=' + rows.length);
+}
+
+// 2b. and a caller with no credential is refused before anything is read.
+{
+  const { rows, env } = envWithSink();
+  const noHeader = await worker.fetch(post('/spend', { product: 'cortex', model: 'x', route: 'translate', neurons: 1 }, 'POST', null), env);
+  const noBody = await noHeader.json();
+  ok('no x-spend-token is 401 unauthorized', noHeader.status === 401 && noBody.error === 'unauthorized', JSON.stringify(noBody));
+  const wrong = await worker.fetch(post('/spend', { product: 'cortex', model: 'x', route: 'translate', neurons: 1 }, 'POST', 'not-the-token'), env);
+  ok('a wrong x-spend-token is 401', wrong.status === 401, 'status=' + wrong.status);
+  ok('a refused caller writes no row', rows.length === 0, 'rows=' + rows.length);
+}
+
+// 2c. a deployment with no SPEND_TOKEN configured refuses rather than falling open.
+{
+  const rows = [];
+  const res = await worker.fetch(post('/spend', { product: 'cortex', model: 'x', route: 'translate', neurons: 1 }), { SPEND_ANALYTICS: { writeDataPoint: (d) => rows.push(d) } });
+  ok('with no token configured the route refuses (401), it does not accept anyone', res.status === 401 && rows.length === 0, 'status=' + res.status + ' rows=' + rows.length);
 }
 
 // 3. GET is refused, and says which method to use
@@ -64,7 +95,7 @@ const post = (path, body, method = 'POST') =>
 
 // 4. a deploy that lost the binding must not fail the caller
 {
-  const res = await worker.fetch(post('/spend', { product: 'cortex', model: 'x', route: 'translate', neurons: 1 }), {});
+  const res = await worker.fetch(post('/spend', { product: 'cortex', model: 'x', route: 'translate', neurons: 1 }), { SPEND_TOKEN: TOKEN });
   const body = await res.json();
   ok('with no SPEND_ANALYTICS binding the route still answers ok', res.status === 200 && body.ok === true, JSON.stringify(body));
 }
