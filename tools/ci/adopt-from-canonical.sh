@@ -18,15 +18,21 @@
 # touches nothing. A gate that would exit 3 here for a real reason is not a gate this repository needs, and saying
 # so once - mechanically, with the reason - is better than carrying a permanent red or a dead copy.
 #
+# A file that should be adopted but cannot be proved here yet gets --needs-proof "<what it would take>": the row
+# records exit 3, the fleet's COULD-NOT-RUN, with the missing instrument named. A known drift that is unmeasured
+# stays a drift, and an empty or guessed row would read as an adoption.
+#
 # usage: tools/ci/adopt-from-canonical.sh <path-relative-to-both-repos> [--canonical <dir>] [--args "<what the gate needs>"]
 #        tools/ci/adopt-from-canonical.sh <path> --not-applicable "<why this repository does not need it>"
-# exit: 0 adopted and recorded (or recorded not-applicable), 1 the gate is not usable, 3 could not run
+#        tools/ci/adopt-from-canonical.sh <path> --needs-proof "<what proving it would take>"
+# exit: 0 adopted and recorded (or recorded not-applicable / needs-proof), 1 the gate is not usable, 3 could not run
 set -uo pipefail
 
-rel=""; CANON="${CANON:-}"; GATE_ARGS=""; NA_REASON=""
+rel=""; CANON="${CANON:-}"; GATE_ARGS=""; NA_REASON=""; NP_REASON=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --not-applicable) NA_REASON="$2"; shift 2;;
+    --needs-proof) NP_REASON="$2"; shift 2;;
     --canonical) CANON="$2"; shift 2;;
     --args) GATE_ARGS="$2"; shift 2;;   # what this gate needs to run at all, e.g. --url <local site>
     -h|--help) sed -n '2,22p' "$0"; exit 0;;
@@ -47,6 +53,16 @@ if [ -n "$NA_REASON" ]; then
   [ -f "$record" ] || printf 'path\tcanonical_sha256\texit\tfirst_line\n' > "$record"
   printf '%s\t%s\t4\tNOT APPLICABLE: %s\n' "$rel" "$canon_sha" "$NA_REASON" >> "$record"
   echo "recorded not-applicable: $rel - $NA_REASON"
+  exit 0
+fi
+
+# Needs proof: a record of a real drift that this repository cannot measure yet, with the instrument it would take.
+if [ -n "$NP_REASON" ]; then
+  canon_sha=$(sha256sum "$CANON/$rel" | cut -d' ' -f1)
+  record="$here/tools/ci/adoption-record.tsv"
+  [ -f "$record" ] || printf 'path\tcanonical_sha256\texit\tfirst_line\n' > "$record"
+  printf '%s\t%s\t3\tNEEDS PROOF: %s\n' "$rel" "$canon_sha" "$NP_REASON" >> "$record"
+  echo "recorded needs-proof: $rel - $NP_REASON"
   exit 0
 fi
 

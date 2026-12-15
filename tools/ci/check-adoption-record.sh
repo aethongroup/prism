@@ -41,7 +41,7 @@ record="${1:-$here/tools/ci/adoption-record.tsv}"
 [ -f "$record" ] || { echo "COULD-NOT-RUN: no adoption record at $record"; exit 3; }
 root="${ADOPT_ROOT:-$here}"
 
-rows=0; adopted=0; na=0; failed=0; bad=0
+rows=0; adopted=0; na=0; needs=0; failed=0; bad=0
 while IFS=$'\t' read -r path sha rc first || [ -n "${path:-}" ]; do
   [ "${path:-}" = path ] && continue
   [ -n "${path:-}" ] || continue
@@ -68,6 +68,10 @@ while IFS=$'\t' read -r path sha rc first || [ -n "${path:-}" ]; do
         bad=$((bad+1))
       fi
       ;;
+    3)
+      needs=$((needs+1))
+      echo "NOTE: $path is recorded needs-proof - a real drift this repository cannot measure yet: $first"
+      ;;
     *)
       failed=$((failed+1))
       echo "NOTE: $path is recorded with exit $rc, which is not an adoption: $first"
@@ -75,6 +79,6 @@ while IFS=$'\t' read -r path sha rc first || [ -n "${path:-}" ]; do
   esac
 done < "$record"
 
-echo "adoption record: $rows row(s), $adopted adopted, $na not applicable, $failed recorded failure(s), $bad disagreement(s)"
+echo "adoption record: $rows row(s), $adopted adopted, $na not applicable, $needs needs-proof, $failed recorded failure(s), $bad disagreement(s)"
 [ "$bad" = 0 ] || { echo "FAIL: $bad row(s) do not describe the tree"; exit 1; }
 echo "PASS every adopted row matches the file in the tree, and no not-applicable row has a copy behind it"
