@@ -109,6 +109,13 @@ esac
 first=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | head -1)
 record="$here/tools/ci/adoption-record.tsv"
 [ -f "$record" ] || printf 'path\tcanonical_sha256\texit\tfirst_line\n' > "$record"
+# One row per path: the record says what is true of each file now. A second run that proves the same file is the
+# current statement, and the row it replaces was either a guess or a run with the wrong arguments - keeping both
+# makes the reader count a disagreement that no longer exists.
+if cut -f1 "$record" | grep -qxF -- "$rel"; then
+  tmp="$(mktemp)" || { echo "COULD-NOT-RUN: no temp file to rewrite the record"; exit 3; }
+  awk -F'\t' -v keep="$rel" 'NR==1 || $1 != keep' "$record" > "$tmp" && mv "$tmp" "$record"
+fi
 printf '%s\t%s\t%s\t%s\n' "$rel" "$canon_sha" "$rc" "$first" >> "$record"
 if [ "$rc" = 0 ]; then
   mv "$stage" "$rel"
