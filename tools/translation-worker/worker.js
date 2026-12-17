@@ -205,7 +205,7 @@ function foreignScript(allowedPattern, out, source) {
   return false;
 }
 
-function guard(input, source, target, out) {
+function guard(input, source, target, out, terms) {
   const t = (out == null ? "" : String(out)).trim();
   if (!t) return "empty";
   if (target !== source && t.toLowerCase() === input.trim().toLowerCase()) return "identical";
@@ -244,6 +244,19 @@ function guard(input, source, target, out) {
       if (src.has(w)) { run++; worst = Math.max(worst, run); } else run = 0;
     }
     if (script ? worst >= 1 : worst >= 2) return "untranslated_fragment";
+  }
+  /* A product term the caller named, left in English in the answer, is a fragment even when the run rule above
+     would let it through. This is deliberately NOT an exemption: a term list says which rendering to use, it does
+     not say an English word is acceptable, so an answer that keeps the term is refused by name. */
+  if (terms) {
+    const lower = t.toLowerCase();
+    for (const [en, want] of Object.entries(terms)) {
+      const term = String(en || "").toLowerCase();
+      if (!term) continue;
+      if (String(want || "").toLowerCase() === term) continue;   /* the language borrows the word */
+      const re = new RegExp("(^|[^\\p{L}])" + term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^\\p{L}])", "u");
+      if (re.test(lower)) return "term_untranslated";
+    }
   }
   if (t.length > Math.max(60, input.trim().length * 5)) return "too_long";
   return null;
@@ -317,7 +330,7 @@ async function translateOne(env, input, source, target, product) {
     if (/4006/.test(msg)) return { in: input, out: null, rejected: "account_quota", message: quotaMessage() };
     return { in: input, out: null, rejected: "model_error", message: msg };
   }
-  why = guard(input, source, target, out);
+  why = guard(input, source, target, out, null);
   if (why) out = null;
   const body = JSON.stringify({ out, rejected: why });
   /* Only an answer is cached. A refusal is a fact about this call - the model returned nothing, or a guard
@@ -490,7 +503,7 @@ function needsBackcheck(input) {
   return true;
 }
 
-async function instructOne(env, modelId, source, target, input, maxTokens, opts, product) {
+async function instructOne(env, modelId, source, target, input, maxTokens, opts, product, terms) {
   const useLabel = !opts || opts.label !== false;
   const useRepair = !opts || opts.repair !== false;
   // The key carries the guard version, the model id and the token budget: a run that ran out of
@@ -500,7 +513,14 @@ async function instructOne(env, modelId, source, target, input, maxTokens, opts,
   // renaming a language (ku from "Kurdish" to "Kurmanji Kurdish") invalidates the answers written under
   // the old name without anyone having to remember to bump a version. A cache entry is an answer a guard
   // already approved; when the question changes, the answer has to go with it.
-  const sys = useLabel ? instructionFor(source, target, input) : instruction(source, target);
+  let sys = useLabel ? instructionFor(source, target, input) : instruction(source, target);
+  /* The product's own vocabulary, per call. It belongs with the product's copy, not in this worker, so adding a
+     term is a product change and needs no deploy here. It goes into the system prompt AND into the cache key
+     below, because the same string with different terms is a different question. */
+  if (terms && Object.keys(terms).length) {
+    const pairs = Object.entries(terms).filter(([en, want]) => en && want).map(([en, want]) => '"' + en + '" -> "' + want + '"');
+    if (pairs.length) sys += "\n\nUse exactly these renderings for this product's terms: " + pairs.join("; ") + ".";
+  }
   const key = cacheKey(source, target, "i9/" + GUARD_VERSION + "/" + modelId + "/" + (maxTokens || 512) + "/" + (useRepair ? "r" : "-") + (useLabel ? "l" : "-") + "/" + shortHash(sys) + "/" + input);
   let hit = null;
   try {
@@ -527,7 +547,7 @@ async function instructOne(env, modelId, source, target, input, maxTokens, opts,
     if (/4006/.test(msg)) return { in: input, out: null, rejected: "account_quota", message: quotaMessage() };
     return { in: input, out: null, rejected: "model_error", message: msg };
   }
-  why = guard(input, source, target, out);
+  why = guard(input, source, target, out, terms);
   if (!why && needsBackcheck(input)) {
     try {
       const b = await instructRaw(env, modelId, instruction(target, source), String(out), maxTokens, product);
@@ -810,6 +830,9 @@ async function handleInstruct(request, env) {
   const strings = Array.isArray(body.strings) ? body.strings : null;
   const want = String(body.model || DEFAULT_INSTRUCT).toLowerCase();
   const modelId = INSTRUCT[want] || (want.startsWith("@cf/") ? want : null);
+  /* The product's vocabulary for this call: {"cue": "<rendering in the target language>"}. It is the product's
+     data, passed per call, so a term is added where the copy lives and needs no deploy of this worker. */
+  const terms = body.terms && typeof body.terms === "object" && !Array.isArray(body.terms) ? body.terms : null;
   if (!source || !target) return json({ error: "missing_language", need: ["source", "target"] }, 400);
   if (!strings) return json({ error: "missing_strings", need: "strings: []" }, 400);
   if (!modelId) return json({ error: "unknown_model", models: Object.keys(INSTRUCT) }, 400);
@@ -824,7 +847,7 @@ async function handleInstruct(request, env) {
   const maxTokens = Math.min(2048, Math.max(64, Number(body.max_tokens) || 512));
   const opts = { repair: body.repair !== false, label: body.label_prompt !== false };
   const conc = wantConcurrency(body, 2);
-  const results = await pool(clean, conc, (s) => (s.trim() ? instructOne(env, modelId, source, target, s, maxTokens, opts, product) : Promise.resolve({ in: s, out: s })));
+  const results = await pool(clean, conc, (s) => (s.trim() ? instructOne(env, modelId, source, target, s, maxTokens, opts, product, terms) : Promise.resolve({ in: s, out: s })));
   const translated = results.filter((r) => r.out != null).length;
   return json({
     source, target, model: modelId, model_alias: want,
