@@ -237,8 +237,20 @@ function guard(input, source, target, out, terms) {
   // One borrowed word is not a fragment (fr keeps "build", es keeps "no"); a run of two or more
   // source words in a row is. Brand, platform and format tokens are dropped before the run is measured.
   {
+    /* A term the caller marked "borrowed" is English on purpose: Afrikaans keeps "cue", Japanese keeps キュー.
+       The guard has no other way to say that, and without it a correct answer is refused as half-English. It
+       exempts exactly the named term - the run rule below still measures every other source word, so a
+       half-English sentence is refused as before. */
+    const borrowed = new Set();
+    if (terms) {
+      for (const [en, want] of Object.entries(terms)) {
+        const term = String(en || "").toLowerCase(), w = String(want || "").toLowerCase();
+        if (term && (w === "borrowed" || w === term)) borrowed.add(term);
+      }
+    }
     const src = new Set((input.match(/[A-Za-z]{2,}/g) || []).map((w) => w.toLowerCase()));
-    const words = (t.match(/[A-Za-z]{2,}/g) || []).map((w) => w.toLowerCase()).filter((w) => !BRANDS.has(w));
+    const words = (t.match(/[A-Za-z]{2,}/g) || []).map((w) => w.toLowerCase())
+      .filter((w) => !BRANDS.has(w) && !borrowed.has(w));
     let run = 0, worst = 0;
     for (const w of words) {
       if (src.has(w)) { run++; worst = Math.max(worst, run); } else run = 0;
@@ -254,6 +266,7 @@ function guard(input, source, target, out, terms) {
       const term = String(en || "").toLowerCase();
       if (!term) continue;
       if (String(want || "").toLowerCase() === term) continue;   /* the language borrows the word */
+      if (String(want || "").toLowerCase() === "borrowed") continue;   /* borrowed on purpose, named */
       const re = new RegExp("(^|[^\\p{L}])" + term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^\\p{L}])", "u");
       if (re.test(lower)) return "term_untranslated";
     }
