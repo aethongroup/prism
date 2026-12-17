@@ -256,7 +256,14 @@ async function digest(key) {
 
 // The guard version is part of the key: a stricter guard has to be able to replace answers that
 // were cached under a looser one, otherwise tightening the rules changes nothing for a month.
-const GUARD_VERSION = "v9-orthography-schwa";
+/* Bumped when the key's shape changes, so every entry cached under the old shape becomes unreachable in one
+   deploy. That is the only way to invalidate a cache whose entries cannot be enumerated. */
+const KEY_SCHEMA = "k2";
+/* v10: a refusal is no longer cached. Until this bump the worker stored "out: null, rejected: ..." for a month
+   and then served it as the model's opinion - 276 PRISM cells looked like one class of untranslatable string
+   when they were one cached verdict from an earlier call. A refusal is a fact about a call, not about the
+   string, so it is not written here at all. */
+const GUARD_VERSION = "v10-negative-not-cached";
 
 function shortHash(str) {
   let h1 = 0x811c9dc5, h2 = 0x01000193;
@@ -269,7 +276,9 @@ function shortHash(str) {
 }
 
 function cacheKey(source, target, text) {
-  return "https://datum-tr.edge-cache/" + GUARD_VERSION + "/" + source + "/" + target + "/" + encodeURIComponent(text);
+  /* The schema is in the key as well as the guard version: a change to what an entry means is a change to its
+     address, and an address nobody can list is how a cache is invalidated. */
+  return "https://datum-tr.edge-cache/" + KEY_SCHEMA + "/" + GUARD_VERSION + "/" + source + "/" + target + "/" + encodeURIComponent(text);
 }
 
 async function translateOne(env, input, source, target, product) {
@@ -311,11 +320,15 @@ async function translateOne(env, input, source, target, product) {
   why = guard(input, source, target, out);
   if (why) out = null;
   const body = JSON.stringify({ out, rejected: why });
-  try {
-    await caches.default.put(key, new Response(body, {
-      headers: { "content-type": "application/json", "cache-control": "public, max-age=" + CACHE_TTL },
-    }));
-  } catch (e) {}
+  /* Only an answer is cached. A refusal is a fact about this call - the model returned nothing, or a guard
+     rejected it - and storing it for a month makes one bad call the standing verdict on a string. */
+  if (!why) {
+    try {
+      await caches.default.put(key, new Response(body, {
+        headers: { "content-type": "application/json", "cache-control": "public, max-age=" + CACHE_TTL },
+      }));
+    } catch (e) {}
+  }
   return why ? { in: input, out: null, rejected: why } : { in: input, out };
 }
 
@@ -564,11 +577,16 @@ async function instructOne(env, modelId, source, target, input, maxTokens, opts,
      rejected without asking the model again. It is never written by a caller that reads `out`. */
   const candidate = why && out ? out : null;
   if (why) out = null;
-  try {
-    await caches.default.put(key, new Response(JSON.stringify({ out, raw, back, repaired, short_label: shortLabelBack, candidate, rejected: why }), {
-      headers: { "content-type": "application/json", "cache-control": "public, max-age=" + CACHE_TTL },
-    }));
-  } catch (e) {}
+  /* Same rule as the m2m path: only an answer is cached. A refusal here is a fact about this call, and the
+     candidate the model offered is returned to the caller so a person can read it - it is not stored, because
+     storing it is what made one earlier verdict look like the model's standing opinion. */
+  if (!why) {
+    try {
+      await caches.default.put(key, new Response(JSON.stringify({ out, raw, back, repaired, short_label: shortLabelBack, candidate, rejected: why }), {
+        headers: { "content-type": "application/json", "cache-control": "public, max-age=" + CACHE_TTL },
+      }));
+    } catch (e) {}
+  }
   return { in: input, out, raw: raw == null ? undefined : raw, back: back == null ? undefined : back, repaired: repaired || undefined, short_label: shortLabelBack || undefined, candidate: candidate || undefined, rejected: why || undefined };
 }
 
