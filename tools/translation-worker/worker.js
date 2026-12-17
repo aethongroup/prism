@@ -531,7 +531,11 @@ async function instructOne(env, modelId, source, target, input, maxTokens, opts,
      term is a product change and needs no deploy here. It goes into the system prompt AND into the cache key
      below, because the same string with different terms is a different question. */
   if (terms && Object.keys(terms).length) {
-    const pairs = Object.entries(terms).filter(([en, want]) => en && want).map(([en, want]) => '"' + en + '" -> "' + want + '"');
+    /* "borrowed" is guard metadata, not a rendering: sending it to the model makes it write the word "borrowed"
+       into the answer, which is how the first version of this turned "one cue per sentence" into "een geleende
+       eenheid". Only real renderings go into the prompt. */
+    const pairs = Object.entries(terms).filter(([en, want]) => en && want && String(want).toLowerCase() !== "borrowed")
+      .map(([en, want]) => '"' + en + '" -> "' + want + '"');
     if (pairs.length) sys += "\n\nUse exactly these renderings for this product's terms: " + pairs.join("; ") + ".";
   }
   const key = cacheKey(source, target, "i9/" + GUARD_VERSION + "/" + modelId + "/" + (maxTokens || 512) + "/" + (useRepair ? "r" : "-") + (useLabel ? "l" : "-") + "/" + shortHash(sys) + "/" + input);
