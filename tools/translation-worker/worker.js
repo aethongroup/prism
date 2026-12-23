@@ -341,6 +341,14 @@ async function translateOne(env, input, source, target, product) {
   } catch (e) {
     const msg = String(e && e.message ? e.message : e);
     if (/4006/.test(msg)) return { in: input, out: null, rejected: "account_quota", message: quotaMessage() };
+    /* THE INVOCATION'S SUBREQUEST BUDGET IS NOT A MODEL FAILURE, AND SAYING "model_error" HID IT FOR A NIGHT.
+       Measured 2026-12-23 on ORBIT's fills: eo kept 49 of 65 cells, eu 52 of 60, haw 50 of 62, ku 29 of 35,
+       every one of them "Too many subrequests by single Worker invocation" reported as model_error. Those
+       counts are not multiples of the caller's batch size, so it is per cell: a cell spends one subrequest on
+       the cache and one on the model, and the invocation runs out partway through a batch, so the tail of every
+       batch is refused and the caller cannot tell a budget from a bad translation. Naming it lets the caller ask
+       for fewer cells instead of retrying blindly. */
+    if (/too many subrequests/i.test(msg)) return { in: input, out: null, rejected: "subrequest_budget", source: "cloudflare", message: "the worker ran out of subrequests in this invocation, so this cell was never translated: a cell costs one subrequest for the cache and one for the model, and Cloudflare caps subrequests per request. Ask for fewer cells per call; this is not a failure on the string." };
     return { in: input, out: null, rejected: "model_error", message: msg };
   }
   why = guard(input, source, target, out, null);
@@ -562,6 +570,14 @@ async function instructOne(env, modelId, source, target, input, maxTokens, opts,
   } catch (e) {
     const msg = String(e && e.message ? e.message : e);
     if (/4006/.test(msg)) return { in: input, out: null, rejected: "account_quota", message: quotaMessage() };
+    /* THE INVOCATION'S SUBREQUEST BUDGET IS NOT A MODEL FAILURE, AND SAYING "model_error" HID IT FOR A NIGHT.
+       Measured 2026-12-23 on ORBIT's fills: eo kept 49 of 65 cells, eu 52 of 60, haw 50 of 62, ku 29 of 35,
+       every one of them "Too many subrequests by single Worker invocation" reported as model_error. Those
+       counts are not multiples of the caller's batch size, so it is per cell: a cell spends one subrequest on
+       the cache and one on the model, and the invocation runs out partway through a batch, so the tail of every
+       batch is refused and the caller cannot tell a budget from a bad translation. Naming it lets the caller ask
+       for fewer cells instead of retrying blindly. */
+    if (/too many subrequests/i.test(msg)) return { in: input, out: null, rejected: "subrequest_budget", source: "cloudflare", message: "the worker ran out of subrequests in this invocation, so this cell was never translated: a cell costs one subrequest for the cache and one for the model, and Cloudflare caps subrequests per request. Ask for fewer cells per call; this is not a failure on the string." };
     return { in: input, out: null, rejected: "model_error", message: msg };
   }
   why = guard(input, source, target, out, terms);
