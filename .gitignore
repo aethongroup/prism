@@ -1,4 +1,8 @@
 node_modules/
+# The shell's app/ is generated from the site tree at the commit in prism/desk-src/SITE-PIN.json.
+# It is not kept by hand: prism/desk-src/fetch-site.mjs builds it and deletes it first, so a failed
+# fetch fails the build instead of packing yesterday's page.
+prism/desk-src/app/
 prism/desk-src/node_modules/
 prism/desk-src/dist/
 dist/

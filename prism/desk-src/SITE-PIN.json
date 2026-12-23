@@ -1,0 +1,9 @@
+{
+  "repo": "aethongroup/aethon-desktop",
+  "commit": "7b79790eb92ef5aa423df0a1b24a8583688a75ac",
+  "build": null,
+  "version": "1.0.156",
+  "index_sha256": "3f9ad094d3de162c746b6b4d071d2eddb1056849805d966b3db98be9f72bdad5",
+  "pinned_at": "2026-12-24T01:49:00Z",
+  "why": "app/ is not kept by hand: prism/desk-src/fetch-site.mjs builds it from this commit of the site tree, deletes app/ first, and fails the build if the fetch or the sha check fails. build is null until the site deploy has stamped that commit; the shell's SITE-STAMP.json then carries the id the site serves."
+}
