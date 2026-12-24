@@ -43,7 +43,16 @@ const PIN = process.env.PRISM_DESK_PIN || join(HERE, 'SITE-PIN.json');
 const REPO = 'aethongroup/aethon-desktop';
 const SITE_PATH = 'prism/desk-src/app';
 
-const die = (msg, code = 1) => { console.error(`fetch-site: ${msg}`); process.exit(code); };
+/* A FAILED BUILD MUST NOT LEAVE ITS RUBBISH BEHIND. The success path removes the extraction directory, and
+   the failure paths did not: two refused builds on 2026-12-24 left 200MB each in /tmp and took the machine's
+   disk to 90%. A build that fails is a build somebody runs again, so the leak compounds exactly when the
+   script is being used most. die() is the one door every refusal leaves by, so the cleanup lives here. */
+let activeTmp = null;
+const die = (msg, code = 1) => {
+  console.error(`fetch-site: ${msg}`);
+  if (activeTmp) { try { rmSync(activeTmp, { recursive: true, force: true }); } catch { /* the refusal still stands */ } }
+  process.exit(code);
+};
 const say = (msg) => console.log(`fetch-site: ${msg}`);
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
@@ -103,6 +112,7 @@ function check() {
 function fetchSite() {
   const pin = readPin();
   const tmp = join(tmpdir(), `prism-site-${pin.commit.slice(0, 12)}-${process.pid}`);
+  activeTmp = tmp;
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
 
