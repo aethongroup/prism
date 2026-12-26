@@ -15,10 +15,10 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: gate-prism-1042
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
       - name: Build the real installer (payload)
@@ -215,7 +215,7 @@ jobs:
           $code = $LASTEXITCODE
           Get-Process PRISM -ErrorAction SilentlyContinue | Stop-Process -Force
           if ($code -ne 0) { throw "language check failed (exit $code)" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: setup-PRISM-140
@@ -239,10 +239,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: gate-prism-1042
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
       - name: Build Linux packages
@@ -258,7 +258,7 @@ jobs:
           for a in 1 2 3; do ( (cd work && npx --yes electron-builder@25.1.8 --linux AppImage deb --publish never) ) && break; echo "retry $a"; sleep 15; done; test -n "$(ls work/dist/*.AppImage 2>/dev/null | head -1)"
           cp work/dist/*.AppImage work/dist/*.deb out/
           ls -l out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: linux-PRISM-140
           path: out/*
@@ -270,7 +270,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: linux-PRISM-140
           path: lin
@@ -389,7 +389,7 @@ jobs:
           code=$?
           tail -25 evidence-linux/app.out || true
           exit $code
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: linux-ui-evidence-prism-140

@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Take the published APK
         env:
@@ -72,7 +72,7 @@ jobs:
         run: python3 -m pip install --quiet pillow
 
       - name: Launch frames and real insets on a cutout device
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 34
           target: google_apis
@@ -81,7 +81,7 @@ jobs:
           disable-animations: true
           script: bash tools/device/launch-frames.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: prism-launch-frames
@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Take the published APK
         env:
@@ -111,7 +111,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Pre-Android-12 launch path
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 30
           target: default
@@ -120,7 +120,7 @@ jobs:
           disable-animations: true
           script: bash tools/device/legacy-launch.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: prism-launch-legacy

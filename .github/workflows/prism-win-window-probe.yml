@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Take the published installer
         env:
@@ -140,7 +140,7 @@ jobs:
               sys.exit(1)
           print('VERDICT PASS [window controls]: three plain dots, close/minimise/maximise, each clicked in the installed app and each one did what it says')
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: win-window-probe

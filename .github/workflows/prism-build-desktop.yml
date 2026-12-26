@@ -43,7 +43,7 @@ jobs:
       web_sha: ${{ steps.payload.outputs.web_sha }}
       build: ${{ steps.payload.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Take the payload the manifest names, and prove its bytes
         id: payload
         shell: bash
@@ -120,14 +120,14 @@ jobs:
           node tests/prism-update-check.mjs prism/desk-src/main.js
 
       - name: Keep the staged tree for the platform jobs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: prism-desk-staged
           path: prism/desk-src
           retention-days: 2
 
       - name: Keep the payload's file list for the platform readbacks
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: prism-desk-webfiles
           path: web-files.txt
@@ -150,15 +150,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: prism-desk-staged
           path: desk
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: prism-desk-webfiles
           path: wf
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
       - name: Install the exact toolchain and pack
@@ -281,7 +281,7 @@ jobs:
           [ "$n" -gt 0 ] || { echo "FAIL: the release set is empty, so this job would publish nothing"; ls -l dist; exit 1; }
           ( cd "$GITHUB_WORKSPACE/out" && sha256sum * > SHA256SUMS.txt; cat SHA256SUMS.txt )
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PRISM-desktop-${{ inputs.version }}-${{ matrix.target }}
           path: |
@@ -292,7 +292,7 @@ jobs:
     if: ${{ inputs.publish == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: PRISM-desktop-*
           merge-multiple: true

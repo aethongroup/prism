@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: main
       - name: Read the APK back before installing it
@@ -123,7 +123,7 @@ jobs:
           set -e
           gh release edit prism-android-v1.0.60 --repo "${{ github.repository }}" --draft=false
           echo "prism-android-v1.0.60 is published"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: prism-android-1060-evidence
