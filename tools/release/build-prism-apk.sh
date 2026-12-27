@@ -76,9 +76,24 @@ BAD=$("$BT/aapt2" dump badging "$APK")
 echo "$BAD" | grep -q "package: name='dev.aethongroup.prism'" || { echo "FAIL: package id is not dev.aethongroup.prism"; exit 1; }
 echo "$BAD" | grep -q "versionCode='$CODE'" || { echo "FAIL: versionCode in the APK is not $CODE"; exit 1; }
 echo "$BAD" | grep -q "versionName='$VER'" || { echo "FAIL: versionName in the APK is not $VER"; exit 1; }
-if "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -qi debuggable; then
-  echo "FAIL: the release APK is debuggable"; exit 1
+# THE GATE READS THE VALUE, NOT THE ATTRIBUTE'S NAME. It used to be
+#   aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -qi debuggable
+# and aapt2 prints the attribute whether it is true or false:
+#   A: http://schemas.android.com/apk/res/android:debuggable(0x0101000f)=false
+# So `debuggable false` in the release build type - the correct fix, made in 1b10befcf - made this gate
+# fail on a manifest that was right, and run 52146240461 read "FAIL: the release APK is debuggable" on a
+# build whose only change was the fix. Proved locally on 2026-12-27: aapt2 link of a manifest carrying
+# android:debuggable="false" prints that line and the old grep matches it. A check that cannot pass once
+# the defect is fixed is the same defect as one that cannot fail.
+# An absent attribute means not debuggable - that is the platform default - so only =true fails.
+VARIANT=$(basename "$(dirname "$APK")")
+echo "gate: reading $(basename "$APK") from the '$VARIANT' variant ($APK)"
+DBG=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" | grep -E 'android:debuggable\(0x0101000f\)=true' || true)
+if [ -n "$DBG" ]; then
+  echo "FAIL: the release APK is debuggable - aapt2 reads android:debuggable=true in the manifest of $(basename "$APK"), built from the '$VARIANT' variant: $DBG"
+  exit 1
 fi
+echo "note: aapt2 reads no android:debuggable=true in $(basename "$APK") (variant '$VARIANT'), so it is not debuggable"
 while read -r h f; do
   got=$(sha256sum "$OUT/assets/$f" | cut -d' ' -f1)
   if [ "$got" != "$h" ]; then
