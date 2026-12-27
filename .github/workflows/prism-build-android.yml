@@ -345,7 +345,10 @@ jobs:
           # twice (run 52146240461 was red on a build whose only change was the fix). The gate now lives in
           # tools/release/debuggable-gate.sh with three fixtures it builds itself: false passes, true fails,
           # absent passes because absent is the platform default.
-          bash tools/release/debuggable-gate.sh "$APK" || exit 1
+          # Bare, not `|| exit 1`: the gate exits 3 when it could not read the manifest at all, and that
+          # is a different sentence from a debuggable APK. Flattening 3 into 1 would make a could-not-measure
+          # look like a verdict. `set -e` above carries the real code.
+          bash tools/release/debuggable-gate.sh "$APK"
           # The scheme has to be in the installed manifest or sign-in cannot come back at all.
           "$AAPT" dump xmltree --file AndroidManifest.xml "$APK" | grep -q 'aethonprism' || { echo "FAIL: the APK does not register aethonprism://"; exit 1; }
           rm -rf /tmp/rb && mkdir -p /tmp/rb
