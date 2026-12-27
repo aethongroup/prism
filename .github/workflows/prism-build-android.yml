@@ -340,7 +340,12 @@ jobs:
           grep -q "versionName='${{ inputs.version }}'" /tmp/badging.txt || { echo "FAIL: the APK does not carry versionName ${{ inputs.version }}"; exit 1; }
           grep -q "versionCode='${{ inputs.version_code }}'" /tmp/badging.txt || { echo "FAIL: the APK does not carry versionCode ${{ inputs.version_code }}"; exit 1; }
           grep -q "application-label:'PRISM'" /tmp/badging.txt || { echo "FAIL: install name is not PRISM"; exit 1; }
-          if "$AAPT" dump xmltree --file AndroidManifest.xml "$APK" | grep -qi debuggable; then echo "FAIL: the release APK is debuggable"; exit 1; fi
+          # THE GATE READS THE VALUE, NOT THE ATTRIBUTE'S NAME. It was `grep -qi debuggable`, which matches
+          # android:debuggable="false" too - so a correct release failed it, and it is what refused the publish
+          # twice (run 52146240461 was red on a build whose only change was the fix). The gate now lives in
+          # tools/release/debuggable-gate.sh with three fixtures it builds itself: false passes, true fails,
+          # absent passes because absent is the platform default.
+          bash tools/release/debuggable-gate.sh "$APK" || exit 1
           # The scheme has to be in the installed manifest or sign-in cannot come back at all.
           "$AAPT" dump xmltree --file AndroidManifest.xml "$APK" | grep -q 'aethonprism' || { echo "FAIL: the APK does not register aethonprism://"; exit 1; }
           rm -rf /tmp/rb && mkdir -p /tmp/rb
