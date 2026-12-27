@@ -164,11 +164,17 @@ jobs:
           # build the site serves now": a payload can be the newest one and still carry a web build older
           # than the site, and then the APK ships yesterday's app with a green tick on it. So the two
           # numbers are compared here, at build time, and an older payload fails instead of publishing.
-          SITE=$(jq -r '.prism.site' tools/release/products.json)
+          # A STEP THAT CANNOT SAY WHY IS A STEP THAT FAILED SILENTLY. This body runs under set -e and its first
+          # commands are command substitutions, so a jq that fails kills the step before any echo can print - which
+          # is what run 52130472492 did: the step went red with nothing after the previous step's last line. Each
+          # read now names itself and its failure, and the values are printed before anything is compared.
+          SITE=$(jq -r '.prism.site' tools/release/products.json) || { echo "FAIL: tools/release/products.json could not be read, so there is no site to compare against"; exit 1; }
+          echo "site: ${SITE:-none}"
           test -n "$SITE" -a "$SITE" != "null" || { echo "FAIL: products.json names no site for prism, so there is nothing to compare against"; exit 1; }
-          PAY_MANIFEST=$(jq -r .web_build /tmp/manifest.json)
+          PAY_MANIFEST=$(jq -r .web_build /tmp/manifest.json) || { echo "FAIL: the payload manifest could not be read, so the web build it names is unknown"; exit 1; }
           BUNDLED=$(grep -oE 'CACHE="prism-static-[^"]+"' prism-android-src/app/src/main/assets/sw.js | cut -d'"' -f2 | sed 's/prism-static-//')
           test -n "$BUNDLED" || { echo "FAIL: the bundled sw.js carries no build id"; exit 1; }
+          echo "payload manifest web build: ${PAY_MANIFEST:-none}; bundled sw.js build: ${BUNDLED:-none}"
           test "$PAY_MANIFEST" = "$BUNDLED" || { echo "FAIL: the manifest says web build $PAY_MANIFEST but the payload's own sw.js says $BUNDLED, so the manifest and the bytes disagree"; exit 1; }
           # The build stamp has to be visible inside the app, not only in the manifest: the About surface
           # reads this meta tag, so a payload without it ships an app that cannot say what it is.
