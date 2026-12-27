@@ -18,6 +18,12 @@ android {
 
     buildTypes {
         release {
+            // THE RELEASE APK IS NOT DEBUGGABLE, SAID HERE RATHER THAN HOPED FOR. Run 52145581388 built with
+            // assembleRelease and the package still came out debuggable - the gate in tools/release/build-prism-apk.sh
+            // caught it, which is the gate doing its job. The release build type declares it now instead of inheriting
+            // whatever the manifest merge produced, because a debuggable release is not shippable and the fix belongs
+            // in the variant that is wrong, not in the publisher that noticed.
+            debuggable false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
