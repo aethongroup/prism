@@ -28,7 +28,11 @@ jobs:
           $BT/aapt dump badging PRISM-Android.apk | grep -E "^package:" | tee /tmp/badging.txt
           grep -q "versionCode='32' versionName='1.0.60'" /tmp/badging.txt || { echo "FAIL: the APK is not 1.0.60 versionCode 32"; exit 1; }
           $BT/aapt dump badging PRISM-Android.apk | grep -q "application-label:'PRISM'" || { echo "FAIL: install name is not PRISM"; exit 1; }
-          if $BT/aapt dump xmltree --file AndroidManifest.xml PRISM-Android.apk | grep -qi debuggable; then echo "FAIL: the published APK is debuggable"; exit 1; fi
+          # THE SAME GREP LIVED HERE, and a grep for the attribute's name cannot tell debuggable="true" from
+          # debuggable="false". Left in one place, the next person copies it back into a live gate. The check
+          # is the same check - this APK must not be debuggable - and only the way it reads the attribute
+          # changed; what this workflow asserts about 1.0.60 is untouched.
+          bash tools/release/debuggable-gate.sh PRISM-Android.apk
           $BT/apksigner verify --print-certs PRISM-Android.apk | grep -q 'fa3ea50ea74847ac9a012dfff90d55360c59c11c54535726c7fe74ffa3944e76' || { echo "FAIL: the APK is not signed with the established PRISM key"; exit 1; }
           unzip -o -q PRISM-Android.apk 'assets/*' -d payload
           test "$(sha256sum payload/assets/index.html | cut -d' ' -f1)" = "90a638233c887df655394d177847bbb843d840350f8159e3286545cf57445caa" || { echo "FAIL: the packaged index.html is not the v93 payload"; exit 1; }
