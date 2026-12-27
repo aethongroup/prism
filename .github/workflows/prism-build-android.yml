@@ -80,8 +80,13 @@ jobs:
           # the middle: an APK built from a payload the product has already moved past is the pinned
           # payload defect with a green tick on it. A newer payload existing means this run is stale.
           WANT="${{ inputs.payload_tag }}"
+          # --arg IS A jq FLAG, NOT A gh FLAG. Written as `gh release list ... --jq --arg re "$RE" '...'`, gh takes
+          # "--arg" as the value of --jq and reads "re" as a subcommand: "unknown command \"re\" for \"gh release
+          # list\"", usage, exit 1 - four seconds in, before this step's own FAIL could print. So gh prints its
+          # JSON and jq is a separate command that can take its own flags. Measured against aethon-desktop:
+          # NEWEST=prism-payload-v1.0.157-v2720.
           NEWEST=$(gh release list --repo "$RELEASES_REPO" --limit 500 --json tagName,createdAt \
-            --jq --arg re "$PAYLOAD_TAG_RE" '[.[] | select(.tagName | test($re))] | sort_by(.createdAt) | last | .tagName // ""')
+            | jq -r --arg re "$PAYLOAD_TAG_RE" '[.[] | select(.tagName | test($re))] | sort_by(.createdAt) | last | .tagName // ""')
           echo "newest PRISM payload: ${NEWEST:-none}; this run was given $WANT"
           test -n "$NEWEST" || { echo "FAIL: no PRISM payload release exists, so there is nothing to build from. Cut one with the release chain workflow."; exit 1; }
           test "$NEWEST" = "$WANT" || { echo "FAIL: $WANT is not the newest PRISM payload ($NEWEST is), so this APK would ship a payload the product has already moved past. Build $NEWEST, or cut a fresh payload for the web build you want."; exit 1; }
