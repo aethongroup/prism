@@ -6,14 +6,25 @@ name: PRISM Android build and publish
 # The wrapper is prism-android-src in this repo - a plain Gradle project, not Capacitor - so the only
 # native step is copying the payload's app/ into app/src/main/assets/ and building it.
 #
-# Signing: the APK is signed from repository secrets PRISM_KEYSTORE_BASE64, PRISM_KEYSTORE_PASSWORD,
-# PRISM_KEY_ALIAS and PRISM_KEY_PASSWORD when they exist, otherwise from the LUCID_* secrets that are
-# already in this repo. That is not a shortcut: the certificate PRISM 1.0.60 and 1.0.61 ship with is the
-# one LUCID signs with (fa3ea50e..., C=EG, O=Aethon Group, CN=Sentrix), so signing from those secrets
-# reproduces the certificate his phone already trusts and an in-place update keeps working. With no
-# keystore the run builds a
-# debug-signed APK, names the artifact so nobody can mistake it for a release, and fails the publish
-# step: a debug APK is a build you can install and test, not a build you ship.
+# Signing: the APK is signed from this repository's Actions secrets PRISM_KEYSTORE_BASE64,
+# PRISM_KEYSTORE_PASSWORD, PRISM_KEY_ALIAS and PRISM_KEY_PASSWORD, or from FORGE_* of the same shape when
+# those are the ones present. It is not a shortcut: the certificate PRISM 1.0.60, 1.0.61 and 1.0.156 ship
+# with is the shared AETHON key (fa3ea50e..., CN=Sentrix, O=Aethon Group, C=EG), so signing from that
+# keystore reproduces the certificate his phone already trusts and an in-place update keeps working.
+#
+# THIS REPOSITORY HAD NO SECRETS AT ALL, WHICH THIS COMMENT USED TO DENY. It said the LUCID_* secrets
+# were "already in this repo"; measured 2026-12-27, GET /repos/aethongroup/prism/actions/secrets answered
+# {"total_count": 0, "secrets": []}. The durable copy of the key is the `signing` environment on
+# aethongroup/aethon-desktop (FORGE_KEYSTORE_B64, FORGE_KEYSTORE_PASSWORD, FORGE_KEY_ALIAS), and an
+# environment secret cannot be used from another repository, so this repo needs its own copies. A comment
+# that asserts a fact about the environment is a check that never runs: that one cost a debug APK reaching
+# a release gate on 2026-12-27 (run 52174158697 printed "keystore source: PRISM_* (PRISM_KEYSTORE_BASE64
+# set: no)" and then failed the debuggable gate). The first step of the job now reads the secrets and
+# stops the run by name when one is missing, and nothing is built without a keystore.
+#
+# The LUCID keystore is NOT this key and is never a fallback here: it is CN=DATUM, OU=LUCID,
+# E3:FF:86:77..., a different certificate, and an APK signed with it cannot install over the app his
+# phone already has.
 concurrency:
   group: release-${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
@@ -69,6 +80,49 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      # REFUSE BEFORE THE BUILD, NOT AFTER IT. A run with no keystore used to spend a minute producing a
+      # debug-signed APK and then fail at the debuggable gate, which reads like a broken build when it is a
+      # missing secret. This step builds nothing: it names what is missing and stops.
+      - name: The signing key and the release token are set, or nothing is built
+        shell: bash
+        env:
+          PRISM_B64: ${{ secrets.PRISM_KEYSTORE_BASE64 }}
+          PRISM_PW: ${{ secrets.PRISM_KEYSTORE_PASSWORD }}
+          PRISM_ALIAS: ${{ secrets.PRISM_KEY_ALIAS }}
+          PRISM_KEYPW: ${{ secrets.PRISM_KEY_PASSWORD }}
+          FORGE_B64: ${{ secrets.FORGE_KEYSTORE_B64 }}
+          FORGE_PW: ${{ secrets.FORGE_KEYSTORE_PASSWORD }}
+          FORGE_ALIAS: ${{ secrets.FORGE_KEY_ALIAS }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -e
+          # A base64 with no password or no alias is not a signing key. It is a build that fails later with a
+          # message about a null password, which reads like a broken keystore when it is a missing secret.
+          if [ -n "$PRISM_B64" ]; then
+            MISSING=""; SRC="PRISM_*"
+            [ -n "$PRISM_PW" ] || MISSING="$MISSING PRISM_KEYSTORE_PASSWORD"
+            [ -n "$PRISM_ALIAS" ] || MISSING="$MISSING PRISM_KEY_ALIAS"
+            [ -n "$PRISM_KEYPW" ] || MISSING="$MISSING PRISM_KEY_PASSWORD"
+          elif [ -n "$FORGE_B64" ]; then
+            MISSING=""; SRC="FORGE_*"
+            [ -n "$FORGE_PW" ] || MISSING="$MISSING FORGE_KEYSTORE_PASSWORD"
+            [ -n "$FORGE_ALIAS" ] || MISSING="$MISSING FORGE_KEY_ALIAS"
+          else
+            MISSING="PRISM_KEYSTORE_BASE64 PRISM_KEYSTORE_PASSWORD PRISM_KEY_ALIAS PRISM_KEY_PASSWORD"; SRC="none"
+          fi
+          if [ -n "$MISSING" ]; then
+            echo "FAIL: this repository cannot sign an APK - no complete keystore is set (keystore source: $SRC; missing:$MISSING). A build without one is debug-signed and cannot be published, so this run stops before it builds anything. The key that signs what his phone installs is the shared AETHON keystore (certificate fa3ea50e...4e76); its durable copy is the 'signing' environment on aethongroup/aethon-desktop as FORGE_KEYSTORE_B64, and this repository needs its own copy as PRISM_KEYSTORE_BASE64, PRISM_KEYSTORE_PASSWORD, PRISM_KEY_ALIAS and PRISM_KEY_PASSWORD."
+            exit 1
+          fi
+          # Publishing writes to aethon-desktop's releases, and github.token is scoped to this repository, so
+          # a publish run without a token of its own would build an APK and then fail at the upload.
+          if [ "$PUBLISH" = "true" ] && [ -z "$RELEASE_TOKEN" ]; then
+            echo "FAIL: publish is true and RELEASE_TOKEN is not set in this repository, so the APK could be built but never attached to a release in aethongroup/aethon-desktop (github.token cannot reach another repository). Set RELEASE_TOKEN, or dispatch with publish=false to build without publishing."
+            exit 1
+          fi
+          echo "signing key present from $SRC; release token present: $([ -n "$RELEASE_TOKEN" ] && echo yes || echo no)"
 
       - name: The payload must be the newest one for this product
         shell: bash
@@ -262,10 +316,6 @@ jobs:
           FORGE_B64: ${{ secrets.FORGE_KEYSTORE_B64 }}
           FORGE_PW: ${{ secrets.FORGE_KEYSTORE_PASSWORD }}
           FORGE_ALIAS: ${{ secrets.FORGE_KEY_ALIAS }}
-          LUCID_B64: ${{ secrets.LUCID_KEYSTORE_BASE64 }}
-          LUCID_PW: ${{ secrets.LUCID_KEYSTORE_PASSWORD }}
-          LUCID_ALIAS: ${{ secrets.LUCID_KEY_ALIAS }}
-          LUCID_KEYPW: ${{ secrets.LUCID_KEY_PASSWORD }}
           PRISM_B64: ${{ secrets.PRISM_KEYSTORE_BASE64 }}
           PRISM_PW: ${{ secrets.PRISM_KEYSTORE_PASSWORD }}
           PRISM_ALIAS: ${{ secrets.PRISM_KEY_ALIAS }}
@@ -274,23 +324,18 @@ jobs:
           set -e
           cd prism-android-src
           chmod +x gradlew
-          # The certificate his phone already trusts is the one LUCID signs with, so the LUCID secrets
-          # are the source. A PRISM_* secret, if one exists, is only a fallback - a stale copy under
-          # that name is exactly how a build ends up signed with a key the installed app refuses.
-          # Which keystore: the certificate the shipped APK carries is the deciding fact, not the
-          # product's name. The shared Sentrix key (CN=Sentrix, O=Aethon Group) is what PRISM 1.0.60
-          # and 1.0.61 are signed with and it is in this repo as FORGE_*; LUCID_* is a different,
-          # LUCID-only key (CN=DATUM, OU=LUCID) and signing with it would break the update on his
-          # phone. The gate below proves which key was used rather than trusting this ordering.
-          if [ -n "$FORGE_B64" ]; then
-            KEYSTORE_B64="$FORGE_B64"; KEYSTORE_PASSWORD="$FORGE_PW"; KEY_ALIAS="$FORGE_ALIAS"; KEY_PASSWORD="${FORGE_KEYPW:-$FORGE_PW}"
-            KEYSTORE_SOURCE="FORGE_*"
-          elif [ -n "$LUCID_B64" ]; then
-            KEYSTORE_B64="$LUCID_B64"; KEYSTORE_PASSWORD="$LUCID_PW"; KEY_ALIAS="$LUCID_ALIAS"; KEY_PASSWORD="$LUCID_KEYPW"
-            KEYSTORE_SOURCE="LUCID_*"
-          else
+          # Which keystore: the certificate the shipped APK carries decides, not the product's name. The
+          # shared AETHON key (CN=Sentrix, O=Aethon Group, fa3ea50e...) is what PRISM 1.0.60, 1.0.61 and
+          # 1.0.156 are signed with. The LUCID keystore is a DIFFERENT key (CN=DATUM, OU=LUCID,
+          # E3:FF:86:77...) and signing with it would produce an APK his phone refuses to update over, so
+          # there is no LUCID branch here to fall into. The step above has already stopped the run when no
+          # complete keystore is set, and the signer assertion after the build proves which key was used.
+          if [ -n "$PRISM_B64" ]; then
             KEYSTORE_B64="$PRISM_B64"; KEYSTORE_PASSWORD="$PRISM_PW"; KEY_ALIAS="$PRISM_ALIAS"; KEY_PASSWORD="$PRISM_KEYPW"
             KEYSTORE_SOURCE="PRISM_*"
+          else
+            KEYSTORE_B64="$FORGE_B64"; KEYSTORE_PASSWORD="$FORGE_PW"; KEY_ALIAS="$FORGE_ALIAS"; KEY_PASSWORD="${FORGE_PW}"
+            KEYSTORE_SOURCE="FORGE_*"
           fi
           # build.gradle reads these through System.getenv, so they have to be exported: a shell
           # variable is invisible to the Gradle daemon and the packaging step then fails with a null
@@ -319,10 +364,8 @@ jobs:
             APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
             echo "signed=release" >> "$GITHUB_OUTPUT"
           else
-            echo "No keystore secret is set: building a debug-signed APK. It is installable for testing and it is not a release build."
-            ./gradlew --no-daemon assembleDebug
-            APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
-            echo "signed=debug" >> "$GITHUB_OUTPUT"
+            echo "FAIL: no keystore reached the build step, which the step at the top of this job should have stopped. A debug-signed APK cannot be published and must not reach a release, so nothing was built."
+            exit 1
           fi
           test -n "$APK" || { echo "FAIL: no APK was produced"; exit 1; }
           SUFFIX=$([ -n "$KEYSTORE_B64" ] && echo release || echo debug)
@@ -361,16 +404,19 @@ jobs:
           # given, and a runner path in the file makes "sha256sum -c" fail on their machine for a reason
           # that has nothing to do with the download.
           ( cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" ) | tee "$APK.sha256"
-          if [ "${{ steps.build.outputs.signed }}" = "release" ]; then
-            # The build-tools directory holds several versions, so the binary is picked the same way
-            # aapt2 is: newest first, one path. A bare glob hands apksigner extra arguments and it
-            # answers "Unsupported command", which reads like a bad signature when it is a bad call.
-            ASIGN=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-            "$ASIGN" verify --print-certs "$APK" > /tmp/certs.txt 2>&1 || true
-            cat /tmp/certs.txt
-            grep -q 'fa3ea50ea74847ac9a012dfff90d55360c59c11c54535726c7fe74ffa3944e76' /tmp/certs.txt || { echo "FAIL: the APK is not signed with the established AETHON key, so it would not install over the app on his phone"; exit 1; }
-            echo "signature ok: the established AETHON key"
-          fi
+          # THE SIGNER IS ASSERTED ON EVERY BUILD, NOT ONLY ON ONE THAT CALLS ITSELF A RELEASE. This block
+          # used to run only when the build step wrote signed=release, which is the build step grading its
+          # own work: a debug APK skipped the one check that says whether his phone will take the update. It
+          # now reads the certificate out of the APK whatever the build step claims, prints the fingerprint,
+          # and fails by name when it is not the established key.
+          ASIGN=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$ASIGN" verify --print-certs "$APK" > /tmp/certs.txt 2>&1 || true
+          cat /tmp/certs.txt
+          FPRINT=$(grep -i -m1 'SHA-256 digest' /tmp/certs.txt | sed 's/.*digest: //' | tr -d ' :' | tr 'A-F' 'a-f')
+          echo "signer certificate: ${FPRINT:-could not be read}"
+          [ -n "$FPRINT" ] || { echo "FAIL: no signer certificate could be read out of $APK, so nothing can be said about whether his phone would install it"; exit 1; }
+          [ "$FPRINT" = "fa3ea50ea74847ac9a012dfff90d55360c59c11c54535726c7fe74ffa3944e76" ] || { echo "FAIL: the APK is signed with $FPRINT, which is not the established AETHON key (fa3ea50e...4e76). His phone would refuse the update over the app it already has, so this run publishes nothing."; exit 1; }
+          echo "signature ok: the established AETHON key"
 
       # A build that cannot open must not reach a release. 1.0.97 through 1.0.100 did exactly that:
       # every gate read the APK's bytes and none of them ever started it, so a crash in onCreate rode
