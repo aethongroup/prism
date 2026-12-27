@@ -262,19 +262,25 @@ public class MainActivity extends Activity {
                 /* The service worker is served from the same origin as the page. A worker would keep
                    answering from its own cache after an APK update put new bytes in assets/, which is a
                    stale shell nobody can clear. In the app the assets ARE the cache, so registration is
-                   refused here rather than left to chance. */
-                .addPathHandler("/assets/sw.js", new WebViewAssetLoader.PathHandler() {
-                    @Override
-                    public android.webkit.WebResourceResponse handle(String path) {
-                        return new android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
-                                new java.util.HashMap<String, String>(), null);
-                    }
-                })
+                   refused - in the client below, where the request is answered, because the loader will
+                   not take an exact-file path. */
                 .build();
         web.setWebViewClient(new WebViewClient() {
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest req) {
-                return assetLoader.shouldInterceptRequest(req.getUrl());
+                /* THE SERVICE WORKER IS REFUSED HERE, NOT BY A PATH HANDLER. WebViewAssetLoader refuses any path
+                   that does not end with "/" - "Path should end with a slash '/'" - so registering
+                   "/assets/sw.js" as a path handler threw IllegalArgumentException in onCreate and the app
+                   could not start at all. That is what the opens gate read on 1.0.157:
+                   "Unable to start activity ... java.lang.IllegalArgumentException: Path should end with a
+                   slash '/' at dev.aethongroup.prism.MainActivity.onCreate(MainActivity.java:273)". The
+                   refusal belongs where the request is answered, which is here. */
+                android.net.Uri u = req.getUrl();
+                if (u != null && u.getPath() != null && u.getPath().endsWith("/assets/sw.js")) {
+                    return new android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                            new java.util.HashMap<String, String>(), null);
+                }
+                return assetLoader.shouldInterceptRequest(u);
             }
 
             @Override
