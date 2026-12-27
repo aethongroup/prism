@@ -21,6 +21,20 @@ concurrency:
 permissions:
   contents: write
 
+# WHERE THIS PRODUCT'S RELEASES ACTUALLY LIVE. Every prism-payload-* and prism-android-* release is in
+# aethongroup/aethon-desktop - this repository has none at all (measured 2026-12-27: GET
+# /repos/aethongroup/prism/releases answers an empty list, while prism-android-v1.0.156 and
+# prism-payload-v1.0.157-v2720 both answer 200 in aethon-desktop, and the download door reads that repo).
+# This file looked all of them up in ${{ github.repository }}, so its payload step refused with "no PRISM
+# payload release exists" while the payload was published, and its publish step would have written the APK
+# into a repository the door never reads.
+env:
+  RELEASES_REPO: aethongroup/aethon-desktop
+  # THE PAYLOAD FAMILY HAS TWO SHAPES AND BOTH ARE CURRENT. The old numeric one (prism-payload-v2719) and
+  # the versioned one this estate derives now (prism-payload-v1.0.157-v2720). One pattern for both, so a
+  # consumer cannot be right about one generation and blind to the next - which is what happened here.
+  PAYLOAD_TAG_RE: '^prism-payload-v([0-9]+|[0-9]+\.[0-9]+\.[0-9]+-v[0-9]+)$'
+
 on:
   workflow_dispatch:
     inputs:
@@ -66,8 +80,8 @@ jobs:
           # the middle: an APK built from a payload the product has already moved past is the pinned
           # payload defect with a green tick on it. A newer payload existing means this run is stale.
           WANT="${{ inputs.payload_tag }}"
-          NEWEST=$(gh release list --repo ${{ github.repository }} --limit 500 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | test("^prism-payload-v[0-9]+$"))] | sort_by(.createdAt) | last | .tagName // ""')
+          NEWEST=$(gh release list --repo "$RELEASES_REPO" --limit 500 --json tagName,createdAt \
+            --jq --arg re "$PAYLOAD_TAG_RE" '[.[] | select(.tagName | test($re))] | sort_by(.createdAt) | last | .tagName // ""')
           echo "newest PRISM payload: ${NEWEST:-none}; this run was given $WANT"
           test -n "$NEWEST" || { echo "FAIL: no PRISM payload release exists, so there is nothing to build from. Cut one with the release chain workflow."; exit 1; }
           test "$NEWEST" = "$WANT" || { echo "FAIL: $WANT is not the newest PRISM payload ($NEWEST is), so this APK would ship a payload the product has already moved past. Build $NEWEST, or cut a fresh payload for the web build you want."; exit 1; }
@@ -77,7 +91,7 @@ jobs:
         run: |
           set -e
           MANIFEST="${{ inputs.payload_tag }}"
-          BASE="https://github.com/${{ github.repository }}/releases/download/$MANIFEST"
+          BASE="https://github.com/$RELEASES_REPO/releases/download/$MANIFEST"
           curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o /tmp/manifest.json "$BASE/prism-payload-manifest.json"
           test "$(jq -r .payload_tag /tmp/manifest.json)" = "$MANIFEST" || { echo "FAIL: the manifest does not belong to $MANIFEST"; exit 1; }
           # The payload carries one source tarball; the manifest names it and its hash. Older PRISM
@@ -172,19 +186,24 @@ jobs:
       - name: The versionCode must be higher than anything already published
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A TOKEN THAT CAN REACH $RELEASES_REPO. github.token is scoped to this repository and cannot
+          # create or upload a release in another one, so every step that touches the product's releases
+          # takes RELEASE_TOKEN when the repository has one and falls back to github.token otherwise - the
+          # fallback keeps the read-only steps working where no cross-repo secret exists, and the publish
+          # step's own read-back fails loudly rather than reporting a publish it did not make.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -e
           # Android refuses to install an update whose code is not higher than the installed one, so
           # the floor is read from the APK that is actually published, not typed in by whoever dispatches.
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          gh release list --repo ${{ github.repository }} --limit 200 --json tagName --jq '.[].tagName' > /tmp/tags.txt \
+          gh release list --repo "$RELEASES_REPO" --limit 200 --json tagName --jq '.[].tagName' > /tmp/tags.txt \
             || { echo "FAIL: could not list releases, so the versionCode floor cannot be read and a non-installable update could ship"; exit 1; }
           TAG=$(grep -E '^prism-android-v[0-9]' /tmp/tags.txt | sort -V | tail -1 || true)
           if [ -n "$TAG" ]; then
             echo "newest published Android release: $TAG"
             rm -rf /tmp/pubapk && mkdir -p /tmp/pubapk
-            gh release download "$TAG" --repo ${{ github.repository }} --pattern '*.apk' --dir /tmp/pubapk \
+            gh release download "$TAG" --repo "$RELEASES_REPO" --pattern '*.apk' --dir /tmp/pubapk \
               || { echo "FAIL: could not download the APK published under $TAG, so the versionCode floor cannot be read"; exit 1; }
             APK=$(ls /tmp/pubapk/*.apk 2>/dev/null | head -1 || true)
             test -n "$APK" || { echo "FAIL: $TAG carries no .apk, so the versionCode floor cannot be read"; exit 1; }
@@ -349,28 +368,33 @@ jobs:
         if: ${{ inputs.publish == 'true' }}
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A TOKEN THAT CAN REACH $RELEASES_REPO. github.token is scoped to this repository and cannot
+          # create or upload a release in another one, so every step that touches the product's releases
+          # takes RELEASE_TOKEN when the repository has one and falls back to github.token otherwise - the
+          # fallback keeps the read-only steps working where no cross-repo secret exists, and the publish
+          # step's own read-back fails loudly rather than reporting a publish it did not make.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -e
           if [ "${{ steps.build.outputs.signed }}" != "release" ]; then
             echo "FAIL: refusing to publish a debug-signed APK"; exit 1
           fi
           APK=$(ls "$GITHUB_WORKSPACE"/PRISM-Android-*-release.apk | head -1)
-          gh release view "${{ inputs.tag }}" --repo ${{ github.repository }} >/dev/null 2>&1 || gh release create "${{ inputs.tag }}" --repo ${{ github.repository }} --title "PRISM Android ${{ inputs.version }}" --notes "PRISM ${{ inputs.version }} for Android, built from ${{ inputs.payload_tag }}."
+          gh release view "${{ inputs.tag }}" --repo "$RELEASES_REPO" >/dev/null 2>&1 || gh release create "${{ inputs.tag }}" --repo "$RELEASES_REPO" --title "PRISM Android ${{ inputs.version }}" --notes "PRISM ${{ inputs.version }} for Android, built from ${{ inputs.payload_tag }}."
           # A re-run must not quietly validate one build and ship another. If this tag already carries an
           # APK from an earlier attempt, that asset is deleted HERE, loudly, before this run uploads - so
           # there is never a moment where the file at the public URL is not the file this run built and
           # read back. (REDLINE's Windows gate downloaded a stale draft asset, gated it, and then uploaded
           # a different installer over it: three stale drafts, one per attempt.)
-          OLD=$(gh release view "${{ inputs.tag }}" --repo ${{ github.repository }} --json assets \
+          OLD=$(gh release view "${{ inputs.tag }}" --repo "$RELEASES_REPO" --json assets \
                   --jq '.assets[].name' 2>/dev/null | grep -E '\.apk$|\.apk\.sha256$' || true)
           if [ -n "$OLD" ]; then
             echo "deleting assets a previous attempt left under ${{ inputs.tag }}: $OLD"
-            for a in $OLD; do gh release delete-asset "${{ inputs.tag }}" "$a" --repo ${{ github.repository }} --yes; done
+            for a in $OLD; do gh release delete-asset "${{ inputs.tag }}" "$a" --repo "$RELEASES_REPO" --yes; done
           fi
-          gh release upload "${{ inputs.tag }}" "$APK" "$APK.sha256" --repo ${{ github.repository }}
+          gh release upload "${{ inputs.tag }}" "$APK" "$APK.sha256" --repo "$RELEASES_REPO"
           rm -rf /tmp/back && mkdir -p /tmp/back
-          gh release download "${{ inputs.tag }}" --repo ${{ github.repository }} --pattern '*.apk' --dir /tmp/back --clobber
+          gh release download "${{ inputs.tag }}" --repo "$RELEASES_REPO" --pattern '*.apk' --dir /tmp/back --clobber
           BACK=$(ls /tmp/back/*.apk | head -1)
           test "$(sha256sum "$BACK" | cut -d' ' -f1)" = "$(sha256sum "$APK" | cut -d' ' -f1)" || { echo "FAIL: the published file is not the one this build produced"; exit 1; }
           echo "published and read back: $(basename "$BACK") $(stat -c%s "$BACK") bytes"
